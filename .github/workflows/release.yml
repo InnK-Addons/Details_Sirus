@@ -1,0 +1,16 @@
+name: Release
+
+on:
+  push:
+    paths:
+      - '*/*.toc'
+  workflow_dispatch:
+
+jobs:
+  release:
+    if: github.ref_name == github.event.repository.default_branch
+    permissions:
+      contents: write
+    uses: InnK-Addons/.github/.github/workflows/addon-release.yml@main
+    with:
+      main: Details
