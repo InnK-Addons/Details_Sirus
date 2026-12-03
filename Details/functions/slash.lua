@@ -156,7 +156,7 @@ function SlashCmdList.DETAILS (msg, editbox)
 		end
 
 	elseif (command == "discord") then
-		_detalhes:CopyPaste ("https://discord.gg/wRPF8CCpNV")
+		_detalhes:CopyPaste ("https://discord.gg/innk")
 
 
 	elseif (command == "debugwindow") then

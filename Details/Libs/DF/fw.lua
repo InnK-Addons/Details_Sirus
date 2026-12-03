@@ -31,7 +31,7 @@ ALPHA_BLEND_AMOUNT = 0.8400251
 local LibGroupTalents = LibStub ("LibGroupTalents-1.0")
 DF.AuthorInfo = {
 	Name = "Accidev",
-	Discord = "https://discord.gg/wRPF8CCpNV",
+	Discord = "https://discord.gg/innk",
 }
 
 function DF.IsClassicWow()
