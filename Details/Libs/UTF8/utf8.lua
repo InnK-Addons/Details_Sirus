@@ -299,7 +299,7 @@ local function utf8reverse(s)
 		c = strbyte(s, pos)
 		while c >= 128 and c <= 191 do
 			pos = pos - 1
-			c = strbyte(pos)
+			c = strbyte(s, pos)
 		end
 
 		charbytes = utf8charbytes(s, pos)

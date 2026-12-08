@@ -8,7 +8,7 @@ License: MIT
 ]]
 
 local MAJOR_VERSION = "LibBabble-Boss-3.0"
-local MINOR_VERSION = 90000 + tonumber(("$Rev: 401 $"):match("%d+"))
+local MINOR_VERSION = 90402
 
 if not LibStub then error(MAJOR_VERSION .. " requires LibStub.") end
 local lib = LibStub("LibBabble-3.0"):New(MAJOR_VERSION, MINOR_VERSION)
@@ -194,6 +194,7 @@ lib:SetBaseTranslations {
 	["Elder Nadox"] = "Elder Nadox",
 	["Elder Stonebark"] = "Elder Stonebark",
 	["Electrocutioner 6000"] = "Electrocutioner 6000",
+	Elonus = "Elonus",
 	["Emalon the Storm Watcher"] = "Emalon the Storm Watcher",
 	Emeriss = "Emeriss",
 	["Emperor Dagran Thaurissan"] = "Emperor Dagran Thaurissan",
@@ -230,7 +231,7 @@ lib:SetBaseTranslations {
 	Firemaw = "Firemaw",
 	["Fjola Lightbane"] = "Fjola Lightbane",
 	Flamegor = "Flamegor",
-	["Flame Leviathan"] = "Огненный Левиафан",
+	["Flame Leviathan"] = "Flame Leviathan",
 	FlameLeviathan = "Огненный Левиафан",
 	["Foreman Thistlenettle"] = "Foreman Thistlenettle",
 	["Forgemaster Garfrost"] = "Forgemaster Garfrost",
@@ -358,6 +359,7 @@ lib:SetBaseTranslations {
 	["Illidari Council"] = "Illidari Council",
 	["Illyanna Ravenoak"] = "Illyanna Ravenoak",
 	["Immol'thar"] = "Immol'thar",
+	Imporus = "Imporus",
 	["Infinite Corruptor"] = "Infinite Corruptor",
 	["Infinity Blades"] = "Infinity Blades",
 	["Ingvar the Plunderer"] = "Ingvar the Plunderer",
@@ -506,6 +508,7 @@ lib:SetBaseTranslations {
 	["Murkblood Twin"] = "Murkblood Twin",
 	["Murkblood Twins"] = "Murkblood Twins",
 	Murmur = "Murmur",
+	Murozond = "Murozond",
 	["Murta Grimgut"] = "Murta Grimgut",
 	["M'uru"] = "M'uru",
 	Mushgog = "Mushgog",
@@ -992,7 +995,7 @@ elseif GAME_LOCALE == "deDE" then
 	Firemaw = "Feuerschwinge",
 	["Fjola Lightbane"] = "Fjola Lichtbann",
 	Flamegor = "Flammenmaul",
-	["Flame Leviathan"] = "Огненный Левиафан",
+	["Flame Leviathan"] = "Flammenleviathan",
 	FlameLeviathan = "Огненный Левиафан",
 	["Foreman Thistlenettle"] = "Großknecht Distelklette",
 	["Forgemaster Garfrost"] = "Schmiedenmeister Garfrost",

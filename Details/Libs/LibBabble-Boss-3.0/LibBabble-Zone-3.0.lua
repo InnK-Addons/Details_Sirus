@@ -8,7 +8,7 @@ License: MIT
 ]]
 
 local MAJOR_VERSION = "LibBabble-Zone-3.0"
-local MINOR_VERSION = 90000 + tonumber(("$Rev: 401 $"):match("%d+"))
+local MINOR_VERSION = 90402
 
 if not LibStub then error(MAJOR_VERSION .. " requires LibStub.") end
 local lib = LibStub("LibBabble-3.0"):New(MAJOR_VERSION, MINOR_VERSION)
@@ -133,6 +133,7 @@ lib:SetBaseTranslations {
 	["Isle of Quel'Danas"] = "Isle of Quel'Danas",
 	Kalimdor = "Kalimdor",
 	Karazhan = "Karazhan",
+	["Kelp Forest"] = "Kelp Forest",
 	["Kelp'thar Forest"] = "Kelp'thar Forest",
 	Kezan = "Kezan",
 	["Krasus' Landing"] = "Krasus' Landing",
@@ -225,6 +226,7 @@ lib:SetBaseTranslations {
 	["The Blood Furnace"] = "The Blood Furnace",
 	["The Bone Wastes"] = "The Bone Wastes",
 	["The Botanica"] = "The Botanica",
+	["The Bronze Sanctuary"] = "The Bronze Sanctuary",
 	["The Cape of Stranglethorn"] = "The Cape of Stranglethorn",
 	["The Construct Quarter"] = "The Construct Quarter",
 	["The Culling of Stratholme"] = "The Culling of Stratholme",
@@ -277,6 +279,7 @@ lib:SetBaseTranslations {
 	Uldaman = "Uldaman",
 	Ulduar = "Ulduar",
 	Uldum = "Uldum",
+	Underbelly = "Underbelly",
 	Undercity = "Undercity",
 	["Un'Goro Crater"] = "Un'Goro Crater",
 	["Upper Blackrock Spire"] = "Upper Blackrock Spire",
@@ -416,6 +419,7 @@ elseif GAME_LOCALE == "deDE" then
 	["Isle of Quel'Danas"] = "Insel von Quel'Danas",
 	Kalimdor = "Kalimdor",
 	Karazhan = "Karazhan",
+	["Kelp Forest"] = "Tangwald",
 	["Kelp'thar Forest"] = "Tangwald", -- Needs review
 	Kezan = "Kezan",
 	["Krasus' Landing"] = "Krasus' Landeplatz",
@@ -695,6 +699,7 @@ elseif GAME_LOCALE == "frFR" then
 	["Isle of Quel'Danas"] = "Île de Quel'Danas",
 	Kalimdor = "Kalimdor",
 	Karazhan = "Karazhan",
+	["Kelp Forest"] = "Forêt de varech",
 	["Kelp'thar Forest"] = "Forêt de Varech'thar",
 	Kezan = "Kezan",
 	["Krasus' Landing"] = "Aire de Krasus",
@@ -1933,7 +1938,7 @@ elseif GAME_LOCALE == "ruRU" then
 	["Theramore Isle"] = "Остров Терамор",
 	["The Ring of Valor"] = "Круг Доблести",
 	["The Ruby Sanctum"] = "Рубиновое святилище",
-	["The Bronze Sanctuary"] = "Бронзовое cвятилище",
+	["The Bronze Sanctuary"] = "Бронзовое святилище",
 	["The Scarlet Enclave"] = "Анклав Алого ордена",
 	["The Shattered Halls"] = "Разрушенные залы",
 	["The Slave Pens"] = "Узилище",
@@ -1959,6 +1964,7 @@ elseif GAME_LOCALE == "ruRU" then
 	Uldaman = "Ульдаман",
 	Ulduar = "Ульдуар",
 	-- Uldum = "",
+	Underbelly = "Клоака",
 	Undercity = "Подгород",
 	["Un'Goro Crater"] = "Кратер Ун'Горо",
 	["Upper Blackrock Spire"] = "Верхний ярус Черной горы",
@@ -2094,6 +2100,7 @@ elseif GAME_LOCALE == "zhCN" then
 	["Isle of Quel'Danas"] = "奎尔丹纳斯岛",
 	Kalimdor = "卡利姆多",
 	Karazhan = "卡拉赞",
+	["Kelp Forest"] = "Kelp Forest",
 	["Kelp'thar Forest"] = "Kelp Forest", -- Needs review
 	Kezan = "Kezan", -- Needs review
 	["Krasus' Landing"] = "克拉苏斯平台",
@@ -2373,6 +2380,7 @@ elseif GAME_LOCALE == "zhTW" then
 	["Isle of Quel'Danas"] = "奎爾達納斯之島",
 	Kalimdor = "卡林多",
 	Karazhan = "卡拉贊",
+	["Kelp Forest"] = "Kelp Forest",
 	["Kelp'thar Forest"] = "Kelp Forest", -- Needs review
 	Kezan = "卡贊", -- Needs review
 	["Krasus' Landing"] = "卡薩斯平臺",
