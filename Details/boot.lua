@@ -3,7 +3,7 @@
 _detalhes = LibStub("AceAddon-3.0"):NewAddon("_detalhes", "AceTimer-3.0", "AceComm-3.0", "AceSerializer-3.0", "NickTag-1.0")
 
 _detalhes.game_version = "v3.3.5"
-_detalhes.userversion = "v1.062"
+_detalhes.userversion = "v1.063"
 _detalhes.realversion = 142 --core version, this is used to check API version for scripts and plugins (see alias below)
 _detalhes.APIVersion = _detalhes.realversion --core version
 _detalhes.version = _detalhes.userversion .. " (core " .. _detalhes.realversion .. ")" --simple stirng to show to players
