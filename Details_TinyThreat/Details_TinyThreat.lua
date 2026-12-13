@@ -87,7 +87,7 @@ local function CreatePluginFrames ()
 			end
 
 		elseif (event == "COMBAT_PLAYER_ENTER") then
-			if (not ThreatMeter.Actived) then
+			if (ThreatMeter.Enabled and not ThreatMeter.Actived) then
 				ThreatMeter.Actived = true
 				ThreatMeter:Start()
 			end
@@ -107,6 +107,7 @@ local function CreatePluginFrames ()
 			end
 
 		elseif (event == "DETAILS_INSTANCE_STARTSTRETCH") then
+			if not instance or not instance.baseframe then return end
 			ThreatMeterFrame:SetFrameStrata ("TOOLTIP")
 			ThreatMeterFrame:SetFrameLevel (instance.baseframe:GetFrameLevel()+1)
 
@@ -114,6 +115,7 @@ local function CreatePluginFrames ()
 			ThreatMeterFrame:SetFrameStrata ("MEDIUM")
 
 		elseif (event == "PLUGIN_DISABLED") then
+			ThreatMeter:Cancel()
 			ThreatMeterFrame:UnregisterEvent ("PLAYER_TARGET_CHANGED")
 			ThreatMeterFrame:UnregisterEvent ("PLAYER_REGEN_DISABLED")
 			ThreatMeterFrame:UnregisterEvent ("PLAYER_REGEN_ENABLED")
@@ -235,9 +237,9 @@ local function CreatePluginFrames ()
 	local read_threat = function (unit, threat_table)
 		local isTanking, status, threatpct, _, threatvalue = _UnitDetailedThreatSituation (unit, "target")
 		if (status) then
-			threat_table [2] = threatpct
+			threat_table [2] = threatpct or 0
 			threat_table [3] = isTanking
-			threat_table [6] = threatvalue
+			threat_table [6] = threatvalue or 0
 		else
 			threat_table [2] = 0
 			threat_table [3] = false
@@ -245,80 +247,57 @@ local function CreatePluginFrames ()
 		end
 	end
 
-	local Threater = function()
+	local actorsByUnit = {}
+	local actors = {}
 
+	local function ReadUnit(unit)
+		local name = GetUnitName(unit, true)
+		if not name then
+			return
+		end
+		local actor = actorsByUnit[unit]
+		if not actor or actor.unitName ~= name then
+			local _, class = UnitClass(unit == "pet" and "player" or unit)
+			local role = unit == "pet" and "DAMAGER" or _UnitGroupRolesAssigned(unit)
+			actor = {unit == "pet" and name .. " *PET*" or name, 0, false, role, class, 0}
+			actor.unitName = name
+			actorsByUnit[unit] = actor
+		end
+		read_threat(unit, actor)
+		actors[#actors + 1] = actor
+		return actor
+	end
+
+	local Threater = function()
 		local options = ThreatMeter.options
+		if #ThreatMeter.ShownRows == 0 then
+			return
+		end
 
 		if (ThreatMeter.Actived and UnitExists ("target") and not _UnitIsFriend ("player", "target")) then
-			if (_IsInRaid()) then
-				for i = 1, _GetNumGroupMembers(), 1 do
-
-					local thisplayer_name = GetUnitName ("raid"..i)
-					local threat_table_index = ThreatMeter.player_list_hash [thisplayer_name]
-					local threat_table = ThreatMeter.player_list_indexes [threat_table_index]
-
-					if (not threat_table) then
-						--> some one joined the group while the player are in combat
-						ThreatMeter:Start()
-						return
+			wipe(actors)
+			local me
+			if _IsInRaid() then
+				for i = 1, _GetNumGroupMembers() do
+					local unit = "raid" .. i
+					local actor = ReadUnit(unit)
+					if actor and UnitIsUnit(unit, "player") then
+						me = actor
 					end
-
-					read_threat ("raid"..i, threat_table)
-
 				end
-
-			elseif (_IsInGroup()) then
-
-				for i = 1, GetNumPartyMembers() do
-
-					local thisplayer_name = GetUnitName ("party"..i)
-					local threat_table_index = ThreatMeter.player_list_hash [thisplayer_name]
-					local threat_table = ThreatMeter.player_list_indexes [threat_table_index]
-
-					if (not threat_table) then
-						--> some one joined the group while the player are in combat
-						ThreatMeter:Start()
-						return
-					end
-
-					read_threat ("party"..i, threat_table)
-				end
-
-				local thisplayer_name = GetUnitName ("player", true)
-				local threat_table_index = ThreatMeter.player_list_hash [thisplayer_name]
-				local threat_table = ThreatMeter.player_list_indexes [threat_table_index]
-
-				read_threat ("player", threat_table)
-
 			else
-
-				--> player
-				local thisplayer_name = GetUnitName ("player", true)
-				local threat_table_index = ThreatMeter.player_list_hash [thisplayer_name]
-				local threat_table = ThreatMeter.player_list_indexes [threat_table_index]
-
-				read_threat ("player", threat_table)
-
-				--> pet
-				if (UnitExists ("pet")) then
-					local thisplayer_name = GetUnitName ("pet", true) .. " *PET*"
-					local threat_table_index = ThreatMeter.player_list_hash [thisplayer_name]
-					local threat_table = ThreatMeter.player_list_indexes [threat_table_index]
-
-					if (threat_table) then
-						read_threat ("pet", threat_table)
+				if _IsInGroup() then
+					for i = 1, GetNumPartyMembers() do
+						ReadUnit("party" .. i)
 					end
+				elseif UnitExists("pet") then
+					ReadUnit("pet")
 				end
+				me = ReadUnit("player")
 			end
 
-			--> sort
-			_table_sort (ThreatMeter.player_list_indexes, sort)
-			for index, t in _ipairs (ThreatMeter.player_list_indexes) do
-				ThreatMeter.player_list_hash [t[1]] = index
-			end
-
-			--> no threat on this enemy
-			if (ThreatMeter.player_list_indexes [1] [2] < 1) then
+			_table_sort(actors, sort)
+			if not actors[1] or actors[1][2] < 1 then
 				ThreatMeter:HideBars()
 				return
 			end
@@ -326,12 +305,11 @@ local function CreatePluginFrames ()
 			local shownMe = false
 
 			local pullRow = ThreatMeter.ShownRows [1]
-			local me = ThreatMeter.player_list_indexes [ ThreatMeter.player_list_hash [player] ]
-			if (me) then
+			if me and actors[1][6] > 0 then
 
 				local myThreat = me [6] or 0
 
-				local topThreat = ThreatMeter.player_list_indexes [1]
+				local topThreat = actors[1]
 				local aggro = topThreat [6] * (CheckInteractDistance ("target", 3) and 1.1 or 1.3)
 
 				pullRow:SetLeftText (Loc ["Pull Aggro At"])
@@ -355,7 +333,7 @@ local function CreatePluginFrames ()
 
 			for index = 2, #ThreatMeter.ShownRows do
 				local thisRow = ThreatMeter.ShownRows [index]
-				local threat_actor = ThreatMeter.player_list_indexes [index-1]
+				local threat_actor = actors[index-1]
 
 				if (threat_actor) then
 					thisRow._icon:SetTexCoord(_unpack(RoleIconCoord[threat_actor[4]] or RoleIconCoord.NONE))
@@ -367,7 +345,7 @@ local function CreatePluginFrames ()
 					thisRow:SetRightText (ThreatMeter:ToK2 (threat_actor [6]) .. " (" .. _cstr ("%.1f", pct) .. "%)")
 					thisRow:SetValue (pct)
 
-					if (options.useplayercolor and threat_actor [1] == player) then
+					if (options.useplayercolor and threat_actor == me) then
 						thisRow:SetColor (_unpack (options.playercolor))
 
 					elseif (options.useclasscolors) then
@@ -389,7 +367,7 @@ local function CreatePluginFrames ()
 					if (not thisRow.statusbar:IsShown()) then
 						thisRow:Show()
 					end
-					if (threat_actor [1] == player) then
+					if (threat_actor == me) then
 						shownMe = true
 					end
 				else
@@ -399,13 +377,12 @@ local function CreatePluginFrames ()
 
 			if (not shownMe) then
 				--> show my self into last bar
-				local threat_actor = ThreatMeter.player_list_indexes[ThreatMeter.player_list_hash[player]]
+				local threat_actor = me
 				if (threat_actor) then
 					if (threat_actor [2] and threat_actor[2] > 0.1) then
 						local thisRow = ThreatMeter.ShownRows [#ThreatMeter.ShownRows]
 						thisRow:SetLeftText (player)
-						local role = threat_actor[4] or "NONE"
-						thisRow._icon:SetTexCoord(_unpack(RoleIconCoord[role]))
+						thisRow._icon:SetTexCoord(_unpack(RoleIconCoord[threat_actor[4]] or RoleIconCoord.NONE))
 						thisRow:SetRightText(ThreatMeter:ToK2 (threat_actor[6]) .. " (" .. _cstr ("%.1f", threat_actor[2]) .. "%)")
 						thisRow:SetValue(threat_actor[2])
 
@@ -446,53 +423,8 @@ local function CreatePluginFrames ()
 				ThreatMeter.job_thread = nil
 			end
 
-			ThreatMeter.player_list_indexes = {}
-			ThreatMeter.player_list_hash = {}
-
-			--> pre build player list
-			if (_IsInRaid()) then
-				for i = 1, _GetNumGroupMembers(), 1 do
-					local thisplayer_name = GetUnitName ("raid"..i, true)
-					local role = _UnitGroupRolesAssigned (thisplayer_name)
-					local _, class = UnitClass (thisplayer_name)
-					local t = {thisplayer_name, 0, false, role, class, 0}
-					ThreatMeter.player_list_indexes [#ThreatMeter.player_list_indexes+1] = t
-					ThreatMeter.player_list_hash [thisplayer_name] = #ThreatMeter.player_list_indexes
-				end
-
-			elseif (_IsInGroup()) then
-				for i = 1, GetNumPartyMembers() do
-					local thisplayer_name = GetUnitName ("party"..i, true)
-					local role = _UnitGroupRolesAssigned (thisplayer_name)
-					local _, class = UnitClass (thisplayer_name)
-					local t = {thisplayer_name, 0, false, role, class, 0}
-					ThreatMeter.player_list_indexes [#ThreatMeter.player_list_indexes+1] = t
-					ThreatMeter.player_list_hash [thisplayer_name] = #ThreatMeter.player_list_indexes
-				end
-				local thisplayer_name = GetUnitName ("player", true)
-				local role = _UnitGroupRolesAssigned (thisplayer_name)
-				local _, class = UnitClass (thisplayer_name)
-				local t = {thisplayer_name, 0, false, role, class, 0}
-				ThreatMeter.player_list_indexes [#ThreatMeter.player_list_indexes+1] = t
-				ThreatMeter.player_list_hash [thisplayer_name] = #ThreatMeter.player_list_indexes
-
-			else
-				local thisplayer_name = GetUnitName ("player", true)
-				local role = _UnitGroupRolesAssigned (thisplayer_name)
-				local _, class = UnitClass (thisplayer_name)
-				local t = {thisplayer_name, 0, false, role, class, 0}
-				ThreatMeter.player_list_indexes [#ThreatMeter.player_list_indexes+1] = t
-				ThreatMeter.player_list_hash [thisplayer_name] = #ThreatMeter.player_list_indexes
-
-				if (UnitExists ("pet")) then
-					local thispet_name = GetUnitName ("pet", true) .. " *PET*"
-					local role = "DAMAGER"
-					local t = {thispet_name, 0, false, role, class, 0}
-					ThreatMeter.player_list_indexes [#ThreatMeter.player_list_indexes+1] = t
-					ThreatMeter.player_list_hash [thispet_name] = #ThreatMeter.player_list_indexes
-				end
-			end
-
+			wipe(actorsByUnit)
+			wipe(actors)
 			local job_thread = ThreatMeter:ScheduleRepeatingTimer ("Tick", ThreatMeter.options.updatespeed)
 			ThreatMeter.job_thread = job_thread
 		end
@@ -576,7 +508,7 @@ function ThreatMeter:OnEvent (_, event, ...)
 		ThreatMeter:TargetChanged()
 
 	elseif (event == "PLAYER_REGEN_DISABLED") then
-		if (ThreatMeter.Enabled) then
+		if (ThreatMeter.Enabled and not ThreatMeter.Actived) then
 			ThreatMeter.Actived = true
 			ThreatMeter:Start()
 		end

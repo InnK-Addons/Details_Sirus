@@ -937,7 +937,11 @@ function _detalhes:ShowTotalBar(instance, total, combat_time)
 	local row1 = instance.barras[1]
 	row1.minha_tabela = nil
 	row1.texto_esquerdo:SetText(Loc["STRING_TOTAL"])
-	row1.texto_direita:SetText(_detalhes:ToK2(total) .. " (" .. _detalhes:ToK(total / combat_time) .. ")")
+	local text = _detalhes:ToK2(total)
+	if not ((instance.atributo == 1 or instance.atributo == 2) and instance.sub_atributo == 2) and combat_time and combat_time > 0 then
+		text = text .. " (" .. _detalhes:ToK(total / combat_time) .. ")"
+	end
+	row1.texto_direita:SetText(text)
 	row1:SetValue(100)
 	local r, g, b = unpack(instance.total_bar.color)
 	row1.textura:SetVertexColor(r, g, b)

@@ -140,25 +140,13 @@ function _detalhes:ContainerSortHeal (container, amount, keyName2)
 end
 
 function atributo_heal:ContainerRefreshHps (container, combat_time)
-
 	local total = 0
-
-	if (_detalhes.time_type == 2 or not _detalhes:CaptureGet ("heal")) then
-		for _, actor in _ipairs (container) do
-			if (actor.grupo) then
-				actor.last_hps = actor.total / combat_time
-			else
-				actor.last_hps = actor.total / actor:Tempo()
-			end
-			total = total + actor.last_hps
-		end
-	else
-		for _, actor in _ipairs (container) do
-			actor.last_hps = actor.total / actor:Tempo()
-			total = total + actor.last_hps
-		end
+	local use_combat_time = _detalhes.time_type == 2 or not _detalhes:CaptureGet ("heal")
+	for _, actor in _ipairs (container) do
+		local elapsed = use_combat_time and actor.grupo and combat_time or actor:Tempo()
+		actor.last_hps = elapsed > 0 and actor.total / elapsed or 0
+		total = total + actor.last_hps
 	end
-
 	return total
 end
 
@@ -205,22 +193,25 @@ function atributo_heal:RefreshWindow (instancia, tabela_do_combate, forcar, expo
 		keyName = sub_attribute_keys [sub_atributo]
 	end
 
-	if (instancia.modo == modo_ALL or sub_atributo == 5) then --> mostrando ALL
+	if (modo == modo_ALL or keyName == "heal_enemy_amt") then --> mostrando ALL
 
-		amount = _detalhes:ContainerSortHeal (conteudo, amount, keyName)
-
-		if (sub_atributo == 2) then --hps
-			local combat_time = instancia.showing:GetCombatTime()
+		if (keyName == "last_hps") then --hps
+			local combat_time = tabela_do_combate:GetCombatTime()
 			total = atributo_heal:ContainerRefreshHps (conteudo, combat_time)
+		elseif (keyName == "totalabsorb" or keyName == "heal_enemy_amt") then
+			for i = 1, amount do
+				total = total + conteudo[i][keyName]
+			end
 		else
 			--> pega o total ja aplicado na tabela do combate
 			total = tabela_do_combate.totals [class_type]
 		end
 
 		--> grava o total
+		amount = _detalhes:ContainerSortHeal (conteudo, amount, keyName)
 		instancia.top = conteudo[1][keyName]
 
-	elseif (instancia.modo == modo_GROUP) then --> mostrando GROUP
+	elseif (modo == modo_GROUP) then --> mostrando GROUP
 
 		if (_detalhes.in_combat and instancia.segmento == 0 and not exportar) then
 			using_cache = true
@@ -230,8 +221,8 @@ function atributo_heal:RefreshWindow (instancia, tabela_do_combate, forcar, expo
 
 			conteudo = _detalhes.cache_healing_group
 
-			if (sub_atributo == 2) then --> hps
-				local combat_time = instancia.showing:GetCombatTime()
+			if (keyName == "last_hps") then --> hps
+				local combat_time = tabela_do_combate:GetCombatTime()
 				atributo_heal:ContainerRefreshHps (conteudo, combat_time)
 			end
 
@@ -253,8 +244,8 @@ function atributo_heal:RefreshWindow (instancia, tabela_do_combate, forcar, expo
 			end
 
 		else
-			if (sub_atributo == 2) then --> hps
-				local combat_time = instancia.showing:GetCombatTime()
+			if (keyName == "last_hps") then --> hps
+				local combat_time = tabela_do_combate:GetCombatTime()
 				atributo_heal:ContainerRefreshHps (conteudo, combat_time)
 			end
 
@@ -495,29 +486,24 @@ function atributo_heal:AtualizaBarra (instancia, barras_container, qual_barra, l
 	end
 
 	if ((_detalhes.time_type == 2 and self.grupo) or (not _detalhes.capture_real.heal and not _detalhes.capture_real.aura) or instancia.segmento == -1) then
-		if (instancia.segmento == -1 and combat_time == 0) then
+		local elapsed = combat_time
+		if (instancia.segmento == -1 and elapsed == 0) then
 			local p = _detalhes.tabela_vigente (2, self.nome)
-			if (p) then
-				local t = p:Tempo()
-				hps = healing_total / t
-				self.last_hps = hps
-			else
-				hps = healing_total / combat_time
-				self.last_hps = hps
-			end
-		else
-			hps = healing_total / combat_time
-			self.last_hps = hps
+			if (p) then elapsed = p:Tempo() end
 		end
+		hps = elapsed > 0 and healing_total / elapsed or 0
+		self.last_hps = hps
 	else -- /dump _detalhes:GetCombat (2)(1, "Ditador").on_hold
 		if (not self.on_hold) then
-			hps = healing_total/self:Tempo() --calcula o dps deste objeto
+			local elapsed = self:Tempo()
+			hps = elapsed > 0 and healing_total / elapsed or 0 --calcula o dps deste objeto
 			self.last_hps = hps --salva o dps dele
 		else
 			hps = self.last_hps
 
 			if (hps == 0) then --> n�o calculou o dps dele ainda mas entrou em standby
-				hps = healing_total/self:Tempo()
+				local elapsed = self:Tempo()
+				hps = elapsed > 0 and healing_total / elapsed or 0
 				self.last_hps = hps
 			end
 		end
@@ -1613,24 +1599,20 @@ function atributo_heal:MontaDetalhesHealingTaken (nome, barra)
 	local showing = tabela_do_combate [class_type] --> o que esta sendo mostrado -> [1] - dano [2] - cura --> pega o container com ._NameIndexTable ._ActorTable
 
 	local este_curandeiro = showing._ActorTable[showing._NameIndexTable[nome]]
+	if (not este_curandeiro) then return end
 	local conteudo = este_curandeiro.spells._ActorTable --> _pairs[] com os IDs das magias
 
 	local actor = info.jogador.nome
 
 	local total = este_curandeiro.targets [actor]
+	if (not total or total <= 0) then return end
 
 	local minhas_magias = {}
 
-	local spell_cache = {}
 	for spellid, tabela in _pairs (conteudo) do --> da foreach em cada spellid do container
 		if (tabela.targets [actor]) then
-			local cached = spell_cache[spellid]
-			if not cached then
-				local _nome, _, _icone = _GetSpellInfo (spellid)
-				cached = {name = _nome, icon = _icone}
-				spell_cache[spellid] = cached
-			end
-			_table_insert (minhas_magias, {spellid, tabela.targets [actor], tabela.targets [actor] / total*100, cached.name, cached.icon})
+			local _nome, _, _icone = _GetSpellInfo (spellid)
+			_table_insert (minhas_magias, {spellid, tabela.targets [actor], tabela.targets [actor] / total*100, _nome, _icone})
 		end
 	end
 
@@ -1715,11 +1697,12 @@ function atributo_heal:MontaDetalhesHealingDone (spellid, barra)
 	if (esta_magia.total > 0) then
 
 	--> GERAL
-		local media = esta_magia.total/total_hits
+		local media = total_hits > 0 and esta_magia.total / total_hits or 0
+		local hits_per_second = meu_tempo > 0 and total_hits / meu_tempo or 0
 
 		local this_hps = nil
 		if (esta_magia.counter > esta_magia.c_amt) then
-			this_hps = Loc ["STRING_HPS"] .. ": " .. _detalhes:comma_value (esta_magia.total/meu_tempo)
+			this_hps = Loc ["STRING_HPS"] .. ": " .. _detalhes:comma_value (meu_tempo > 0 and esta_magia.total / meu_tempo or 0)
 		else
 			this_hps = Loc ["STRING_HPS"] .. ": " .. Loc ["STRING_SEE_BELOW"]
 		end
@@ -1745,15 +1728,11 @@ function atributo_heal:MontaDetalhesHealingDone (spellid, barra)
 
 			if (not spell_cast and misc_actor.spell_cast) then
 				local spellname = GetSpellInfo (spellid)
-				local cast_name_cache = {}
-				for casted_spellid, amount in _pairs (misc_actor.spell_cast) do
-					local casted_spellname = cast_name_cache[casted_spellid]
-					if casted_spellname == nil then
-						casted_spellname = GetSpellInfo (casted_spellid)
-						cast_name_cache[casted_spellid] = casted_spellname or false
-					end
-					if (casted_spellname == spellname) then
-						spell_cast = amount .. " (|cFFFFFF00?|r)"
+				if (spellname) then
+					for casted_spellid, amount in _pairs (misc_actor.spell_cast) do
+						if (GetSpellInfo (casted_spellid) == spellname) then
+							spell_cast = amount .. " (|cFFFFFF00?|r)"
+						end
 					end
 				end
 			end
@@ -1777,11 +1756,6 @@ function atributo_heal:MontaDetalhesHealingDone (spellid, barra)
 		if (normal_hits > 0) then
 			local normal_curado = esta_magia.n_curado
 			local media_normal = normal_curado/normal_hits
-			media_normal = max (media_normal, 0.000001)
-
-			local T = (meu_tempo*normal_curado)/esta_magia.total
-			local P = media/media_normal*100
-			T = P*T/100
 
 			data[#data+1] = t1
 
@@ -1799,7 +1773,7 @@ function atributo_heal:MontaDetalhesHealingDone (spellid, barra)
 			t1[4] = Loc ["STRING_MINIMUM_SHORT"] .. ": " .. _detalhes:comma_value (esta_magia.n_min)
 			t1[5] = Loc ["STRING_MAXIMUM_SHORT"] .. ": " .. _detalhes:comma_value (esta_magia.n_max)
 			t1[6] = Loc ["STRING_AVERAGE"] .. ": " .. _detalhes:comma_value (media_normal)
-			t1[7] = Loc ["STRING_HPS"] .. ": " .. _detalhes:comma_value (normal_curado/T)
+			t1[7] = Loc ["STRING_HPS"] .. ": " .. _detalhes:comma_value (media_normal * hits_per_second)
 			t1[8] = normal_hits .. " / ".. _cstr ("%.1f", normal_hits/total_hits*100) .. "%"
 
 		end
@@ -1807,13 +1781,7 @@ function atributo_heal:MontaDetalhesHealingDone (spellid, barra)
 	--> CRITICO
 		if (esta_magia.c_amt > 0) then
 			local media_critico = esta_magia.c_curado/esta_magia.c_amt
-			local T = (meu_tempo*esta_magia.c_curado)/esta_magia.total
-			local P = media/media_critico*100
-			T = P*T/100
-			local crit_hps = esta_magia.c_curado/T
-			if (not crit_hps) then
-				crit_hps = 0
-			end
+			local crit_hps = media_critico * hits_per_second
 
 			data[#data+1] = t2
 			critical_table.p = esta_magia.c_amt/total_hits*100
@@ -1828,6 +1796,8 @@ function atributo_heal:MontaDetalhesHealingDone (spellid, barra)
 			t2[8] = esta_magia.c_amt .. " [|cFFC0C0C0".. _cstr ("%.1f", esta_magia.c_amt/total_hits*100) .. "%|r]"
 
 		end
+	else
+		gump:HidaDetalheInfo (1)
 	end
 
 	_table_sort (data, _detalhes.Sort1)

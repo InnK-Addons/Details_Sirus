@@ -4239,11 +4239,16 @@ local fast_ps_func = function(self, elapsed)
 					local new_dps = _math_floor(actor.total / combat_time)
 					local formated_dps = format_func(_, new_dps)
 
-					local current_text = row.texto_direita:GetText()
-					if(current_text) then
-						row.texto_direita:SetText(_string_gsub(current_text, "%f[%w.]" .. dps_text:gsub("%p", "%%%0") .. "%f[^%w.]", formated_dps, 1))
+					if(formated_dps ~= dps_text) then
+						local current_text = row.texto_direita:GetText()
+						if(current_text) then
+							local updated, count = _string_gsub(current_text, "%f[%w.]" .. dps_text:gsub("%p", "%%%0") .. "%f[^%w.]", formated_dps, 1)
+							if(count > 0) then
+								row.texto_direita:SetText(updated)
+								row.ps_text = formated_dps
+							end
+						end
 					end
-					row.ps_text = formated_dps
 				end
 			end
 		end
@@ -6602,7 +6607,12 @@ function _detalhes:RefreshAttributeTextSize()
 end
 
 -- ~encounter ~timer
+local titleTimerRetry
 function _detalhes:CheckForTextTimeCounter(combat_start)
+	if titleTimerRetry then
+		_detalhes:CancelTimer(titleTimerRetry, true)
+		titleTimerRetry = nil
+	end
 	if(combat_start) then
 		if(_detalhes.tabela_vigente.is_boss) then
 			local lower = _detalhes:GetLowerInstanceNumber()
@@ -6621,16 +6631,18 @@ function _detalhes:CheckForTextTimeCounter(combat_start)
 			end
 		else
 			if(_detalhes.in_combat and _detalhes.zone_type == "raid") then
-				_detalhes:ScheduleTimer("CheckForTextTimeCounter", 3, true)
+				titleTimerRetry = _detalhes:ScheduleTimer("CheckForTextTimeCounter", 3, true)
 			end
 		end
 	else
-		for _, instance in _ipairs(_detalhes.tabela_instancias) do
-			if(_detalhes.instance_title_text_timer[instance.meu_id] and instance.baseframe and instance:IsEnabled() and instance.menu_attribute_string) then
-				_detalhes:CancelTimer(_detalhes.instance_title_text_timer[instance.meu_id])
-				local current_text = instance.menu_attribute_string:GetText()
-				current_text = current_text:gsub("%[.*%] ", "")
-				instance.menu_attribute_string:SetText(current_text)
+		for id, timer in _pairs(_detalhes.instance_title_text_timer) do
+			_detalhes:CancelTimer(timer, true)
+			_detalhes.instance_title_text_timer[id] = nil
+			local instance = _detalhes:GetInstance(id)
+			local label = instance and instance.menu_attribute_string
+			local text = label and label:GetText()
+			if text then
+				label:SetText((text:gsub("^%[%d+:%d%d%] ", "")))
 			end
 		end
 	end
@@ -6650,14 +6662,12 @@ local format_timer = function(t)
 end
 
 function _detalhes:TitleTextTickTimer(instance)
-	if(instance.attribute_text.enabled) then
-		local current_text = instance.menu_attribute_string:GetText()
-		if(not current_text:find("%[.*%]")) then
-			instance.menu_attribute_string:SetText("[00:01] " .. current_text)
-		else
+	local label = instance.menu_attribute_string
+	if instance.attribute_text.enabled and label then
+		local current_text = label:GetText()
+		if current_text then
 			local timer = format_timer(_detalhes.tabela_vigente:GetCombatTime())
-			current_text = current_text:gsub("%[.*%]", timer)
-			instance.menu_attribute_string:SetText(current_text)
+			label:SetText(timer .. " " .. current_text:gsub("^%[%d+:%d%d%] ", ""))
 		end
 	end
 end

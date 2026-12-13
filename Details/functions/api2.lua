@@ -85,6 +85,9 @@ local getCastedAmount = function (combatObject, unitName, spellId, spellName)
 	if (spellCast [spellId]) then
 		return spellCast [spellId]
 	end
+	if (not spellName) then
+		return 0
+	end
 	for castedSpellId, castedAmount in pairs (spellCast) do
 		if (GetSpellInfo (castedSpellId) == spellName) then
 			return castedAmount
@@ -1181,10 +1184,9 @@ local unitTakenFromSpell = function (containerID, unitId, spellId, isLiteral, se
 	local totalDamageTaken = 0
 	if (isLiteral and type (spellId) == "number") then
 		for i = 1, #damageContainer._ActorTable do
-			for thisSpellId, spellObject in pairs (damageContainer._ActorTable [i].spells._ActorTable) do
-				if (thisSpellId == spellId) then
-					totalDamageTaken = totalDamageTaken + (spellObject.targets [unitName] or 0)
-				end
+			local spellObject = damageContainer._ActorTable [i].spells._ActorTable [spellId]
+			if (spellObject) then
+				totalDamageTaken = totalDamageTaken + (spellObject.targets [unitName] or 0)
 			end
 		end
 	else

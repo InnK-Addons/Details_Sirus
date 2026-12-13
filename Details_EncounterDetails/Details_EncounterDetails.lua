@@ -136,7 +136,7 @@ local function CreatePluginFrames ()
 			end
 
 			local whisper_table = EncounterDetails.current_whisper_table
-			if (whisper_table and _combat_object.is_boss and _combat_object.is_boss.name) then
+			if (whisper_table and _combat_object and not _combat_object.discard_segment and _combat_object.is_boss and _combat_object.is_boss.name) then
 				whisper_table.boss = _combat_object.is_boss.name
 				tinsert (EncounterDetails.boss_emotes_table, 1, whisper_table)
 
@@ -205,6 +205,7 @@ local function CreatePluginFrames ()
 
 
 	function EncounterDetails:WasEncounter()
+		if not _combat_object or _combat_object.discard_segment then return end
 
 		--> check if last combat was a boss encounter fight
 		if (not _combat_object.is_boss) then

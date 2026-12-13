@@ -331,7 +331,7 @@ local function CreatePluginFunctions()
 
 	function DeathGraphs:CombatFinished (combat)
 
-		if (not DeathGraphs.EnemySkillTable) then
+		if (not combat or combat.discard_segment or not DeathGraphs.EnemySkillTable) then
 			--print ("error 1")
 			return
 		end

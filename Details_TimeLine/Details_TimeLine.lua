@@ -124,9 +124,15 @@ local function CreatePluginFrames()
 		end
 	end
 
+	local function TrimSegments(list, limit)
+		for index = #list, limit + 1, -1 do
+			list[index] = nil
+		end
+	end
+
 	function TimeLine:FinishCombat()
 		--> is a boss encounter?
-		if _combat_object and _combat_object.is_boss then
+		if _combat_object and _combat_object.is_boss and not _combat_object.discard_segment then
 			--> combat information
 			tinsert(TimeLine.combat_data, 1, {})
 
@@ -154,7 +160,7 @@ local function CreatePluginFrames()
 				for spellid, spell_table in pairs(player_table) do
 					if spell_table.active then
 						spell_table.active = false
-						spell_table[#spell_table+1] = _combat_object:GetCombatTime()
+						spell_table[#spell_table+1] = TimeLine.combat_data[1].total_time
 					end
 				end
 			end
@@ -204,14 +210,13 @@ local function CreatePluginFrames()
 			tinsert(TimeLine.deaths_data, 1, deaths)
 
 			--> limit segments
-			if #TimeLine.cooldowns_timeline > TimeLine.db.max_segments then
-				table.remove(TimeLine.cooldowns_timeline, TimeLine.db.max_segments + 1)
-				table.remove(TimeLine.debuff_timeline, TimeLine.db.max_segments + 1)
-				table.remove(TimeLine.combat_data, TimeLine.db.max_segments + 1)
-				table.remove(TimeLine.deaths_data, TimeLine.db.max_segments + 1)
-				table.remove(TimeLine.spellcast_boss, TimeLine.db.max_segments + 1)
-				table.remove(TimeLine.boss_spells, TimeLine.db.max_segments + 1)
-			end
+			local limit = TimeLine.db.max_segments
+			TrimSegments(TimeLine.cooldowns_timeline, limit)
+			TrimSegments(TimeLine.debuff_timeline, limit)
+			TrimSegments(TimeLine.combat_data, limit)
+			TrimSegments(TimeLine.deaths_data, limit)
+			TrimSegments(TimeLine.spellcast_boss, limit)
+			TrimSegments(TimeLine.boss_spells, limit)
 
 			--> show icon
 			if TimeLine.open then
@@ -1051,7 +1056,7 @@ local function CreatePluginFrames()
 		else
 			if(current_type == type_boss_spells) then
 				--use the icon spell icon as the class icon
-				local _, _, spellIcon = GetSpellInfo(player_table[3])
+				local _, _, spellIcon = GetSpellInfo(player_name)
 				row.icon.texture = spellIcon
 				row.icon.texcoord = {.1, .9, .1, .9}
 			else
@@ -1217,14 +1222,12 @@ local function CreatePluginFrames()
 		end
 		local _table_to_use = TimeLine[current_type][current_segment]
 		local total_time = TimeLine.combat_data[current_segment].total_time
-		local pixel_per_sec = CONST_VALID_WIDHT / total_time
-
-		local i = 0
-
-		if(not _table_to_use) then
+		if not _table_to_use or not total_time or total_time <= 0 then
 			TimeLine:Msg(Loc["STRING_DATAINVALID"])
 			return
 		end
+		local pixel_per_sec = CONST_VALID_WIDHT / total_time
+		local i = 0
 
 		local sorted = {}
 		for player_name, player_table in pairs(_table_to_use) do
@@ -1233,7 +1236,7 @@ local function CreatePluginFrames()
 		table.sort(sorted, sort)
 
 		local deaths = TimeLine.deaths_data
-		local segment_deaths = deaths[current_segment]
+		local segment_deaths = deaths[current_segment] or {}
 		local has_something = {}
 
 		for index, t in ipairs(sorted) do
@@ -1319,7 +1322,6 @@ function TimeLine:EnemySpellCast(time, token, sourceGUID, sourceName, sourceFlag
 					tinsert(enemyTable, data)
 
 					--individual spells cast
-					data = {_combat_object:GetCombatTime(), sourceName, spellID, token, targetName}
 					local spellsTable = TimeLine.current_spells_individual[spellID]
 					if not spellsTable then
 						spellsTable = {}
@@ -1378,7 +1380,7 @@ function TimeLine:AuraOff(time, _, who_serial, who_name, who_flags, target_seria
 		if _bit_band(target_flags, 0x00000400) ~= 0 then
 			--> is the source an enemy?
 			if _bit_band(who_flags, 0x00000010) == 0 or (not who_serial or not who_name) then
-				local player_table = TimeLine.debuff_temp_table[target_name]
+				local player_table = TimeLine.debuff_temp_table[target_name or UNKNOWN]
 				if not player_table then
 					return
 				end

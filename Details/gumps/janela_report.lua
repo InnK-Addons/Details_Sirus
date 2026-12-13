@@ -49,17 +49,41 @@ local _UIParent = UIParent --> wow api locals
 		end
 	end
 
+	local function ValidateReport(report)
+		local instance = _detalhes:GetInstance(report[1])
+		if not instance then
+			return
+		end
+		if report[2] == 5 then
+			local name = report[6]
+			if not name then
+				return
+			end
+			for i, custom in ipairs(_detalhes.custom) do
+				if custom.name == name then
+					report[3] = i
+					return instance
+				end
+			end
+			return
+		end
+		local attribute = _detalhes.sub_atributos[report[2]]
+		if attribute and attribute.lista and attribute.lista[report[3]] then
+			return instance
+		end
+	end
+
 	function _detalhes.ReportFromLatest (_, _, index)
 		local t = _detalhes.latest_report_table [index]
 
-		if (t) then
+		local instance = t and ValidateReport(t)
+		if instance then
 			if (not DetailsReportWindow) then
 				gump:CriaJanelaReport()
 				DetailsReportWindow:Hide()
 			end
 
-			local id, attribute, subattribute, amt, report_where = unpack (t)
-			local instance = _detalhes:GetInstance (id)
+			local _, attribute, subattribute, amt, report_where = unpack (t)
 			_detalhes.report_lines = amt
 			_detalhes.report_where = report_where
 
@@ -159,10 +183,7 @@ local _UIParent = UIParent --> wow api locals
 			_detalhes.copypasteframe.EditBox = editBox
 		end
 
-		local s = ""
-		for _, line in ipairs (lines) do
-			s = s .. line .. "\n"
-		end
+		local s = #lines > 0 and table.concat(lines, "\n") .. "\n" or ""
 
 		_detalhes.copypasteframe:Show()
 		_detalhes.copypasteframe.EditBox:SetText (s)
@@ -845,26 +866,9 @@ local function cria_check_buttons (este_gump)
 
 	function _detalhes:CheckLastReportsIntegrity()
 		local last_reports = _detalhes.latest_report_table or {}
-		if (#last_reports > 0) then
-			for index = #last_reports, 1, -1 do
-				local report = last_reports [index]
-				local instance_id, atributo, sub_atributo, amt, where, custom_name = unpack (report)
-				if (atributo == 5) then
-					if (not custom_name) then
-						tremove (last_reports, index)
-					else
-						local found
-						for _, custom in ipairs (_detalhes.custom) do
-							if (custom.name == custom_name) then
-								found = true
-								break
-							end
-						end
-						if (not found) then
-							tremove (last_reports, index)
-						end
-					end
-				end
+		for index = #last_reports, 1, -1 do
+			if not ValidateReport(last_reports[index]) then
+				tremove(last_reports, index)
 			end
 		end
 	end

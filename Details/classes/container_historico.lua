@@ -397,6 +397,7 @@ function historico:resetar()
 	end
 
 	_detalhes.last_closed_combat = nil
+	_detalhes:ClearActiveEncounter()
 
 	--> clear other schedules
 	_detalhes.schedule_store_boss_encounter = nil

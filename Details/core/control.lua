@@ -100,10 +100,10 @@ local boss_found = function(index, name, zone, mapid, diff, encounterid)
 		encounter = name,
 		zone = zone,
 		mapid = mapid,
-		diff = diff,
+		diff = (diff and diff > 0) and diff or _GetInstanceDifficulty(),
 		diff_string = inst_diff_string,
 		ej_instance_id = 0,
-		id = encounterid,
+		id = encounterid or _detalhes:GetBossEncounter(mapid, index),
 	}
 
 	_detalhes.tabela_vigente.is_boss = boss_table
@@ -117,7 +117,8 @@ local boss_found = function(index, name, zone, mapid, diff, encounterid)
 	return boss_table
 end
 
-function _detalhes:ReadBossFrames()
+function _detalhes:ReadBossFrames(counter)
+	if not _detalhes.in_combat or (counter and counter ~= _detalhes.tabela_vigente.combat_counter) then return end
 	if _detalhes.tabela_vigente.is_boss then
 		return --no need to check
 	end
@@ -128,9 +129,9 @@ function _detalhes:ReadBossFrames()
 	end
 
 	for index = 1, 4, 1 do
-		if _UnitExists("boss"..index) then
+		if _UnitExists("boss"..index) and not UnitIsDeadOrGhost("boss"..index) then
 			local guid = _UnitGUID("boss"..index)
-			if guid then
+			if guid and not _detalhes:IsDefeatedBoss(guid) then
 				local serial = _detalhes:GetNpcIdFromGuid(guid)
 				if serial then
 					local ZoneName = _GetInstanceInfo()
@@ -171,7 +172,7 @@ function _detalhes:FindBoss()
 
 		if ActorsContainer then
 			for index, Actor in _ipairs(ActorsContainer) do
-				if not Actor.grupo then
+				if not Actor.grupo and Actor.serial and not _detalhes:IsDefeatedBoss(Actor.serial) then
 					local serial = _detalhes:GetNpcIdFromGuid(Actor.serial)
 					if serial then
 						BossIndex = BossIds[serial]
@@ -218,13 +219,13 @@ local check_for_encounter_start = function()
 		end
 
 		local guid = UnitGUID(unit_target)
-		if guid and (bit.band(guid:sub(1, 5), 0x00F) == 3 or bit.band(guid:sub(1, 5), 0x00F) == 5) then
+		if guid and not UnitIsDeadOrGhost(unit_target) and not _detalhes:IsDefeatedBoss(guid) and (bit.band(guid:sub(1, 5), 0x00F) == 3 or bit.band(guid:sub(1, 5), 0x00F) == 5) then
 			local encounterID = tonumber(guid:sub(8, 12), 16)
 			local bossindex = boss_ids[encounterID]
 			if bossindex and UnitAffectingCombat(unit_id) then
 				local _, _, _, _, maxPlayers = GetInstanceInfo()
 				local difficulty = GetInstanceDifficulty()
-				_detalhes.parser_functions:ENCOUNTER_START(encounterID, _detalhes:GetBossName(mapid, bossindex), difficulty, maxPlayers)
+				_detalhes.parser_functions:ENCOUNTER_START(_detalhes:GetBossEncounter(mapid, bossindex) or encounterID, _detalhes:GetBossName(mapid, bossindex), difficulty, maxPlayers)
 				break
 			elseif bossindex then
 				return true
@@ -242,9 +243,6 @@ function _detalhes:EntrarEmCombate(...)
 	end
 	-- if not UnitAffectingCombat("player") then return end
 	local check_combat = check_for_encounter_start()
-	if check_combat then
-		C_Timer:After(3, check_for_encounter_start)
-	end
 
 	if not _detalhes.tabela_historico.tabelas[1] then
 		_detalhes.tabela_overall = _detalhes.combate:NovaTabela()
@@ -269,6 +267,14 @@ function _detalhes:EntrarEmCombate(...)
 	_detalhes.tabela_vigente.previous_combat = ultimo_combate
 
 	_detalhes.tabela_vigente:seta_data(_detalhes._detalhes_props.DATA_TYPE_START) --seta na tabela do combate a data do inicio do combate -- setup time data
+	if check_combat then
+		local counter = _detalhes.tabela_vigente.combat_counter
+		C_Timer:After(3, function()
+			if _detalhes.in_combat and _detalhes.tabela_vigente.combat_counter == counter then
+				check_for_encounter_start()
+			end
+		end)
+	end
 	_detalhes.in_combat = true --sinaliza ao addon que h� um combate em andamento -- in combat flag up
 	_detalhes.tabela_vigente.combat_id = n_combate --> grava o n�mero deste combate na tabela atual -- setup combat id on new table
 
@@ -306,8 +312,9 @@ function _detalhes:EntrarEmCombate(...)
 	else
 		--> if we don't have this infor right now, lets check in few seconds dop
 		if _detalhes:IsInInstance() then
-			_detalhes:ScheduleTimer("ReadBossFrames", 1)
-			_detalhes:ScheduleTimer("ReadBossFrames", 30)
+			local counter = _detalhes.tabela_vigente.combat_counter
+			_detalhes:ScheduleTimer("ReadBossFrames", 1, counter)
+			_detalhes:ScheduleTimer("ReadBossFrames", 30, counter)
 		end
 	end
 
@@ -363,15 +370,16 @@ end
 
 -- ~end ~leave
 function _detalhes:SairDoCombate(bossKilled, from_encounter_end)
+	if not _detalhes.in_combat or _detalhes.tabela_vigente == _detalhes.last_closed_combat then return end
+	if _detalhes.pendingBossKill and not from_encounter_end then
+		if _detalhes.logoff_saving_data then _detalhes:FinishBossKill() end
+		return
+	end
 	if _detalhes.debug then
 		_detalhes:Msg("(debug) |cFFFFFF00ended a combat|r|cFFFF7700", _detalhes.encounter_table and _detalhes.encounter_table.name or "")
 	end
 	_table_wipe(_detalhes.CachedGUIDToPull)
 	--> in case of something somehow someway call to close the same combat a second time.
-	if _detalhes.tabela_vigente == _detalhes.last_closed_combat then
-		return
-	end
-
 	_detalhes.last_closed_combat = _detalhes.tabela_vigente
 
 	_detalhes.last_combat_time = _tempo
@@ -429,6 +437,20 @@ function _detalhes:SairDoCombate(bossKilled, from_encounter_end)
 	end
 
 	--> send item level after a combat if is in raid or party group
+	if from_encounter_end and _detalhes.tabela_vigente.is_boss then
+		local boss = _detalhes.tabela_vigente.is_boss
+		boss.id = boss.id or _detalhes.encounter_table.id
+		if _detalhes.encounter_table.start and _detalhes.encounter_table.start < _detalhes.tabela_vigente:GetStartTime() then
+			_detalhes.tabela_vigente:SetStartTime(_detalhes.encounter_table.start)
+		end
+		_detalhes.tabela_vigente:SetEndTime(_detalhes.encounter_table["end"] or GetTime())
+	end
+
+	local combat = _detalhes.tabela_vigente
+	if not bossKilled and InstanceType ~= "none" and _detalhes.tabela_historico.tabelas[1] and combat:GetCombatTime() < _detalhes.minimum_combat_time then
+		combat.discard_segment = true
+	end
+
 	C_Timer:After(1, _detalhes.ScheduleSyncPlayerActorData)
 
 	--if this segment isn't a boss fight
@@ -459,9 +481,7 @@ function _detalhes:SairDoCombate(bossKilled, from_encounter_end)
 
 		--> verifica memoria
 		_detalhes:FlagActorsOnCommonFight() --fight_component
-	else
-		--this segment is a boss fight
-		--calling here without checking for combat since the does not ran too long for scripts
+	elseif not combat.discard_segment then
 		_detalhes:FlagActorsOnBossFight()
 
 		if bossKilled then
@@ -470,12 +490,14 @@ function _detalhes:SairDoCombate(bossKilled, from_encounter_end)
 			--> add to storage
 			if not InCombatLockdown() and not UnitAffectingCombat("player") and not _detalhes.logoff_saving_data then
 --				_detalhes.StoreEncounter()
-				local successful, errortext = pcall(_detalhes.StoreEncounter)
+				local successful, errortext = pcall(_detalhes.StoreEncounter, _detalhes, _detalhes.tabela_vigente)
 				if not successful then
 					_detalhes:Msg("error occurred on StoreEncounter():", errortext)
 				end
 			else
-				_detalhes.schedule_store_boss_encounter = true
+				local queue = _detalhes.schedule_store_boss_encounter or {}
+				queue[#queue + 1] = _detalhes.tabela_vigente
+				_detalhes.schedule_store_boss_encounter = queue
 			end
 
 			_detalhes:SendEvent("COMBAT_BOSS_DEFEATED", nil, _detalhes.tabela_vigente)
@@ -500,21 +522,14 @@ function _detalhes:SairDoCombate(bossKilled, from_encounter_end)
 				end
 			end
 
-			if from_encounter_end then
-				if _detalhes.encounter_table.start and _detalhes.encounter_table.start < _detalhes.tabela_vigente:GetStartTime() then
-					_detalhes.tabela_vigente:SetStartTime(_detalhes.encounter_table.start)
-				end
-				_detalhes.tabela_vigente:SetEndTime(_detalhes.encounter_table["end"] or GetTime())
-			end
-
 	end
 
-	local tempo_do_combate = _detalhes.tabela_vigente:GetCombatTime()
-	local invalid_combat
+	_detalhes:OnCombatPhaseChanged()
+	_table_wipe(_detalhes.tabela_vigente.PhaseData.damage_section)
+	_table_wipe(_detalhes.tabela_vigente.PhaseData.heal_section)
 
-	-- TEMP
-	local zoneName, zoneType = GetInstanceInfo()
-	if not _detalhes.tabela_vigente.discard_segment and(zoneType == "none" or tempo_do_combate >= _detalhes.minimum_combat_time or not _detalhes.tabela_historico.tabelas[1]) then
+	local invalid_combat
+	if not combat.discard_segment then
 		_detalhes.tabela_historico:adicionar(_detalhes.tabela_vigente) --move a tabela atual para dentro do hist�rico
 		if _detalhes.tabela_vigente.is_boss then
 			if IsInRaid() then
@@ -603,10 +618,6 @@ function _detalhes:SairDoCombate(bossKilled, from_encounter_end)
 
 	_detalhes.in_combat = false
 
-	_detalhes:OnCombatPhaseChanged()
-	_table_wipe(_detalhes.tabela_vigente.PhaseData.damage_section)
-	_table_wipe(_detalhes.tabela_vigente.PhaseData.heal_section)
-
 	_table_wipe(_detalhes.cache_damage_group)
 	_table_wipe(_detalhes.cache_healing_group)
 
@@ -626,7 +637,7 @@ function _detalhes:SairDoCombate(bossKilled, from_encounter_end)
 
 	-- TODO
 	if _detalhes.encounter_table and _detalhes.encounter_table.id ~= 36597 then
-		_table_wipe(_detalhes.encounter_table)
+		_detalhes:ClearActiveEncounter()
 	else
 		if _detalhes.debug then
 			_detalhes:Msg("(debug) in the lich king encounter, cannot wipe the encounter table.")

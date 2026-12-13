@@ -586,7 +586,7 @@ end
 				local color_index = 1
 				local boss_index = 1
 
-				for i = segments_start_index + 5, segments_start_index, -1 do
+				for i = segments_start_index + 4, segments_start_index, -1 do
 					local combat = ChartViewer:GetCombat (i)
 					if (combat) then
 

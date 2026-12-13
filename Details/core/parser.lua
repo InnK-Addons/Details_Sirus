@@ -253,21 +253,42 @@ local function add_death_log_event(target_name, event_type, spellid, amount, tim
 	end
 end
 
+local bossZone, bossZoneName, bossMapID, zoneBossIDs
 local function get_zone_boss_ids()
 	local mapID = _detalhes.zone_id
+	if bossZone == mapID and bossZoneName == _detalhes.zone_name and bossMapID then
+		return zoneBossIDs, bossMapID
+	end
+	bossZone, bossZoneName = mapID, _detalhes.zone_name
 	local bossIDs = _detalhes:GetBossIds(mapID)
 	if not bossIDs then
 		for id, data in _pairs(_detalhes.EncounterInformation) do
 			if data.name == _detalhes.zone_name then
-				return _detalhes:GetBossIds(id), id
+				bossIDs, mapID = _detalhes:GetBossIds(id), id
+				break
 			end
 		end
 	end
+	zoneBossIDs, bossMapID = bossIDs, mapID
 	return bossIDs, mapID
 end
 
+local defeatedBoss
+
+local function isBossUnit(kill, guid, id)
+	if not guid or _sub(guid, 1, 3) ~= "0xF" then return false end
+	if kill.guids[guid] then return true end
+	id = id or _detalhes:GetNpcIdFromGuid(guid)
+	if kill.known[id] then return false end
+	return id == kill.id or (kill.index and kill.ids and kill.ids[id] == kill.index)
+end
+
+function _detalhes:IsDefeatedBoss(guid, id)
+	return defeatedBoss and defeatedBoss.zone == _detalhes.zone_id and isBossUnit(defeatedBoss, guid, id)
+end
+
 local function check_boss(npcID)
-	if not _is_in_instance or (_current_encounter_id or not npcID) then
+	if not npcID or npcID == 0 then
 		return
 	end
 
@@ -376,14 +397,31 @@ function parser:spell_dmg(token, time, who_serial, who_name, who_flags, alvo_ser
 	
 	
 	--source
+	local targetId = npcId
 	npcId = npcid_cache[who_serial]
 	if not npcId then
 		npcId = _tonumber(_sub(who_serial, 8, 12), 16) or 0
 		npcid_cache[who_serial] = npcId
 	end
-	check_boss(npcId)
 	if ignored_npcids[npcId] then
 		return
+	end
+	if defeatedBoss and (_detalhes:IsDefeatedBoss(who_serial, npcId) or _detalhes:IsDefeatedBoss(alvo_serial, targetId)) then
+		return
+	end
+	local kill = _detalhes.pendingBossKill
+	if kill and not isBossUnit(kill, who_serial, npcId) and not isBossUnit(kill, alvo_serial, targetId) then
+		if (_bit_band(who_flags, AFFILIATION_GROUP) ~= 0 and _bit_band(alvo_flags, OBJECT_CONTROL_NPC) ~= 0)
+			or (_bit_band(alvo_flags, AFFILIATION_GROUP) ~= 0 and _bit_band(who_flags, OBJECT_CONTROL_NPC) ~= 0) then
+			_detalhes:FinishBossKill()
+		end
+	end
+	if not _current_encounter_id and _is_in_instance and not _detalhes.pendingBossKill then
+		if _bit_band(who_flags, OBJECT_CONTROL_NPC) ~= 0 and _bit_band(alvo_flags, AFFILIATION_GROUP) ~= 0 then
+			check_boss(npcId)
+		elseif _bit_band(alvo_flags, OBJECT_CONTROL_NPC) ~= 0 and _bit_band(who_flags, AFFILIATION_GROUP) ~= 0 then
+			check_boss(targetId)
+		end
 	end
 	
 	
@@ -1125,6 +1163,7 @@ function parser:heal(token, time, who_serial, who_name, who_flags, alvo_serial, 
 
 	if(overhealing > 0) then
 		este_jogador.totalover = este_jogador.totalover + overhealing
+		este_jogador.totalover_without_pet = (este_jogador.totalover_without_pet or 0) + overhealing
 		este_jogador.targets_overheal[alvo_name] =(este_jogador.targets_overheal[alvo_name] or 0) + overhealing
 
 		if(meu_dono) then
@@ -2296,9 +2335,10 @@ function parser:dead(token, time, who_serial, who_name, who_flags, alvo_serial, 
 
 ------------------------------------------------------------------------------------------------
 --> build dead
-	if _bit_band(alvo_flags, OBJECT_CONTROL_NPC) ~= 0 then
-		local npcID = npcid_cache[alvo_serial]
-		if npcID then
+	if alvo_serial and alvo_flags and _bit_band(alvo_flags, OBJECT_CONTROL_NPC) ~= 0 then
+		if defeatedBoss and _detalhes:IsDefeatedBoss(alvo_serial) then return end
+		local npcID = npcid_cache[alvo_serial] or _detalhes:GetNpcIdFromGuid(alvo_serial)
+		if npcID and npcID ~= 0 then
 			_detalhes.cache_dead_npc[#_detalhes.cache_dead_npc+1] = npcID
 		end
 	end
@@ -2887,18 +2927,13 @@ function _detalhes.parser_functions:ENCOUNTER_START(...)
 		_detalhes:Msg("(debug) |cFFFFFF00ENCOUNTER_START|r event triggered.")
 	end
 
-	_detalhes.latest_ENCOUNTER_END = _detalhes.latest_ENCOUNTER_END or 0
-	local startNow = _GetTime()
-	if _detalhes.latest_ENCOUNTER_END + 10 > startNow then
-		return
-	end
-	if _detalhes.last_combat_time + 10 > time() then
-		return
-	end
-
 	local encounterID, encounterName, difficultyID, raidSize = ...
-
-
+	local active = _detalhes.encounter_table
+	if active.start and ((encounterID and (active.id == encounterID or active.eventID == encounterID)) or (encounterName and active.name == encounterName)) then
+		return
+	end
+	if _detalhes.pendingBossKill then _detalhes:FinishBossKill() end
+	local startNow = _GetTime()
 	_current_encounter_id = encounterID
 	_detalhes.boss1_health_percent = 1
 
@@ -2910,7 +2945,7 @@ function _detalhes.parser_functions:ENCOUNTER_START(...)
 	-- local zoneName = _GetInstanceInfo()
 
 	-- local zoneMapID = _GetCurrentMapAreaID()
-	local zoneMapID = _detalhes.zone_id
+	local _, zoneMapID = get_zone_boss_ids()
 
 	--print(encounterID, encounterName, difficultyID, raidSize)
 	enc_table.phase = 1
@@ -2920,6 +2955,7 @@ function _detalhes.parser_functions:ENCOUNTER_START(...)
 	enc_table["end"] = nil
 --		local encounterID = Details.encounter_table.id
 	enc_table.id = encounterID
+	enc_table.eventID = encounterID
 	enc_table.name = encounterName
 	enc_table.diff = difficultyID
 	enc_table.size = raidSize
@@ -2944,50 +2980,62 @@ function _detalhes.parser_functions:ENCOUNTER_START(...)
 	_detalhes:SendEvent("COMBAT_ENCOUNTER_START", nil, ...)
 end
 
-function _detalhes.parser_functions:ENCOUNTER_END(...)
-	if _detalhes.debug then
-		_detalhes:Msg("(debug) |cFFFFFF00ENCOUNTER_END|r event triggered.")
-	end
-
+local function closeEncounter(now, encounterID, encounterName, difficultyID, raidSize, endStatus, ...)
+	local enc = _detalhes.encounter_table
 	_current_encounter_id = nil
-
-	local encounterID, encounterName, difficultyID, raidSize, endStatus = ...
-
-	--_detalhes:Msg("encounter against|cFFFFC000", encounterName, "|rended.")
-
-	local enc_table = _detalhes.encounter_table
-	if not enc_table.start then
-		return
-	end
-
-	_detalhes.latest_ENCOUNTER_END = _detalhes.latest_ENCOUNTER_END or 0
-	local now = _GetTime()
-	if _detalhes.latest_ENCOUNTER_END + 15 > now then
-		return
-	end
-
-	--_detalhes.latest_ENCOUNTER_END = _detalhes._tempo
 	_detalhes.latest_ENCOUNTER_END = now
-	enc_table["end"] = now -- 0.351
-
+	enc["end"] = now
 	if _in_combat then
-		if endStatus == 0 or endStatus == false then
-			_detalhes:SairDoCombate(false, {encounterID, encounterName, difficultyID, raidSize, endStatus}) --wipe
-		else
-			_detalhes:SairDoCombate(true, {encounterID, encounterName, difficultyID, raidSize, endStatus}) --killed
-		end
-	else
-		if (_detalhes.tabela_vigente:GetEndTime() or 0) + 2 >= enc_table["end"] then
-			_detalhes.tabela_vigente:SetStartTime(enc_table["start"])
-			_detalhes.tabela_vigente:SetEndTime(enc_table["end"])
-			_detalhes:AtualizaGumpPrincipal(-1, true)
+		_detalhes:SairDoCombate(endStatus ~= 0 and endStatus ~= false, {enc.id or encounterID, encounterName, difficultyID, raidSize, endStatus})
+	end
+	_detalhes:SendEvent("COMBAT_ENCOUNTER_END", nil, encounterID, encounterName, difficultyID, raidSize, endStatus, ...)
+	_table_wipe(enc)
+	return true
+end
+
+function _detalhes:FinishBossKill()
+	local kill = _detalhes.pendingBossKill
+	if not kill then return end
+	_detalhes.pendingBossKill = nil
+	if not _in_combat or kill.counter ~= _current_combat.combat_counter then return end
+	for _, actor in _ipairs(_current_damage_container._ActorTable) do
+		local guid = actor.serial
+		if not actor.grupo and isBossUnit(kill, guid) then
+			kill.guids[guid] = true
+			kill.known[_detalhes:GetNpcIdFromGuid(guid)] = true
 		end
 	end
+	defeatedBoss = kill
+	C_Timer:After(10, function()
+		if defeatedBoss == kill then defeatedBoss = nil end
+	end)
+	return closeEncounter(kill.time, unpack(kill.args, 1, kill.count))
+end
 
-	_detalhes:SendEvent("COMBAT_ENCOUNTER_END", nil, ...)
+function _detalhes.parser_functions:ENCOUNTER_END(...)
+	local encounterID, encounterName, difficultyID, raidSize, endStatus = ...
+	local enc = _detalhes.encounter_table
+	if not enc.start or enc["end"] or _detalhes.pendingBossKill then return end
+	if encounterID and encounterID ~= enc.id and encounterID ~= enc.eventID and (not encounterName or encounterName ~= enc.name) then
+		local ids = _detalhes:GetBossIds(enc.mapid)
+		if not enc.index or not ids or ids[encounterID] ~= enc.index then return end
+	end
 
-	_table_wipe(enc_table)
+	local now = _GetTime()
+	if not _in_combat or endStatus == 0 or endStatus == false then
+		return closeEncounter(now, ...)
+	end
 
+	local ids, mapID = get_zone_boss_ids()
+	local index = enc.index or (ids and ids[enc.id]) or _detalhes:GetBossIndex(mapID, nil, enc.name)
+	local kill = {
+		time = now, args = {...}, count = select("#", ...), counter = _current_combat.combat_counter,
+		zone = _detalhes.zone_id, id = enc.id, index = index, ids = ids, guids = {}, known = {},
+	}
+	_detalhes.pendingBossKill = kill
+	C_Timer:After(0.75, function()
+		if _detalhes.pendingBossKill == kill then _detalhes:FinishBossKill() end
+	end)
 	return true
 end
 
@@ -3040,10 +3088,10 @@ function _detalhes.parser_functions:PLAYER_REGEN_DISABLED(...)
 end
 
 --in case the player left the raid during the encounter
-local check_for_encounter_end = function()
-	if _current_encounter_id and not _detalhes:IsGroupInCombat() then
-		_current_encounter_id = nil
-	end
+function _detalhes:ClearActiveEncounter()
+	_current_encounter_id = nil
+	_detalhes.pendingBossKill = nil
+	_table_wipe(_detalhes.encounter_table)
 end
 
 --> this function is guaranteed to run after a combat is done
@@ -3060,19 +3108,17 @@ function _detalhes:RunScheduledEventsAfterCombat(OnRegenEnabled)
 	end
 
 	--store a boss encounter when out of combat since it might need to load the storage
-	if _detalhes.schedule_store_boss_encounter then
-		if not _detalhes.logoff_saving_data then
-			--_detalhes.StoreEncounter()
-			local successful, errortext = pcall(_detalhes.StoreEncounter)
+	local queue = _detalhes.schedule_store_boss_encounter
+	if queue and not _detalhes.logoff_saving_data and not InCombatLockdown() and not _UnitAffectingCombat("player") then
+		_detalhes.schedule_store_boss_encounter = nil
+		for _, combat in _ipairs(queue) do
+			local successful, errortext = pcall(_detalhes.StoreEncounter, _detalhes, combat)
 			if not successful then
 				_detalhes:Msg("error occurred on StoreEncounter():", errortext)
 			end
 		end
-
-		_detalhes.schedule_store_boss_encounter = nil
 	end
 
-	--when a large amount of data has been removed and the player is in combat, schedule to run the hard garbage collector(the blizzard one, not the details! internal)
 	if _detalhes.schedule_hard_garbage_collect then
 		if _detalhes.debug then
 			_detalhes:Msg("(debug) found schedule collectgarbage().")
@@ -3094,6 +3140,7 @@ function _detalhes:RunScheduledEventsAfterCombat(OnRegenEnabled)
 end
 
 function _detalhes:CheckBossKilledByDeadCache()
+	if _detalhes.pendingBossKill then return true end
 	for _, npcID in _ipairs(_detalhes.cache_dead_npc) do
 		if _detalhes.encounter_table and _detalhes.encounter_table.id == npcID then
 			local bossIDs, mapID = get_zone_boss_ids()
@@ -3121,7 +3168,9 @@ function _detalhes.parser_functions:PLAYER_REGEN_ENABLED(...)
 		end
 	end
 	_detalhes:CheckBossKilledByDeadCache()
-	C_Timer:After(10, check_for_encounter_end)
+	if _detalhes.schedule_store_boss_encounter and not _detalhes.in_combat then
+		_detalhes:RunScheduledEventsAfterCombat(true)
+	end
 
 	--> playing alone, just finish the combat right now
 	if not _IsInGroup() and not IsInRaid() then
