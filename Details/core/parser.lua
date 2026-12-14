@@ -27,8 +27,6 @@ local _sub = string.sub --lua local
 local _bit_band = bit.band --lua local
 local _math_floor = math.floor --lua local
 local _table_insert = table.insert --lua local
-local _table_remove = table.remove --lua local
-local _table_sort = table.sort --lua local
 local _ipairs = ipairs --lua local
 local _pairs = pairs --lua local
 local _type = type --lua local
@@ -39,14 +37,9 @@ local _GetSpellLink = GetSpellLink
 local _GetInstanceDifficulty = GetInstanceDifficulty
 
 local _GetSpellInfo = _detalhes.getspellinfo --details api
-local escudo = _detalhes.escudos --details local
 local parser = _detalhes.parser --details local
 local absorb_spell_list = _detalhes.AbsorbSpells --details local
-local fire_ward_absorb_list = _detalhes.MageFireWardSpells
-local frost_ward_absorb_list = _detalhes.MageFrostWardSpells
-local shadow_ward_absorb_list = _detalhes.WarlockShadowWardSpells
-local ice_barrier_absorb_list = _detalhes.MageIceBarrierSpells
-local sacrifice_absorb_list = _detalhes.WarlockSacrificeSpells
+local suppressed_absorbs = _detalhes.SuppressedAbsorbs
 
 local cc_spell_list = DetailsFramework.CrowdControlSpells
 
@@ -425,12 +418,10 @@ function parser:spell_dmg(token, time, who_serial, who_name, who_flags, alvo_ser
 	end
 	
 	
-	if absorbed and absorbed > 0 and alvo_name and escudo[alvo_name] and who_name then
-
-		parser:heal_absorb(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, absorbed,spelltype)
+	if absorbed and absorbed > 0 then
+		parser:heal_absorb(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, absorbed, school or spelltype, spellid)
 	end
-	
-	
+
 	------------------------------------------------------------------------------------------------
 	--> check if need start an combat
 			-- 	print(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, spelltype, amount, overkill, school, resisted, blocked, absorbed, critical, glacing, crushing)
@@ -596,10 +587,9 @@ function parser:spell_dmg(token, time, who_serial, who_name, who_flags, alvo_ser
 	end
 	
 	
-	if este_jogador.grupo and not este_jogador.arena_enemy and not este_jogador.enemy then --> source = friendly player and not an enemy player
-		--dano to adversario estava caindo aqui por nao estar checando .enemy
-		_current_gtotal[1] = _current_gtotal[1] + amount
-	elseif jogador_alvo.grupo then --> source = arena enemy or friendly player
+	local source = meu_dono or este_jogador
+	local group_damage = source.grupo and not source.arena_enemy and not source.enemy
+	if not group_damage and jogador_alvo.grupo then
 		add_death_log_event(alvo_name, true, spellid, amount, time, who_name, absorbed, spelltype or school, false, overkill)
 	end
 	
@@ -652,7 +642,7 @@ function parser:spell_dmg(token, time, who_serial, who_name, who_flags, alvo_ser
 		end
 
 		if(is_friendly_fire) then
-			if(este_jogador.grupo) then --> se tiver ele n�o adiciona o evento l� em cima
+			if group_damage then --> se tiver ele n�o adiciona o evento l� em cima
 				add_death_log_event(alvo_name, true, spellid, amount, time, who_name, absorbed, spelltype or school, true, overkill)
 			end
 
@@ -675,6 +665,9 @@ function parser:spell_dmg(token, time, who_serial, who_name, who_flags, alvo_ser
 			return true
 		else
 			_current_total[1] = _current_total[1]+amount
+			if group_damage then
+				_current_gtotal[1] = _current_gtotal[1] + amount
+			end
 
 			------------------------------------------------------------------------------------------------
 			--> damage taken
@@ -801,20 +794,13 @@ function parser:missed(token, time, who_serial, who_name, who_flags, alvo_serial
 
 		este_jogador.last_event = _tempo
 
-		if missType == "ABSORB" and amountMissed and amountMissed > 0 and alvo_name and escudo[alvo_name] and who_name then
-			parser:heal_absorb(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, amountMissed, spelltype)
-		end
-
-	------------------------------------------------------------------------------------------------
-	--> amount add
-
-	if(missType == "ABSORB") then
-
+	if missType == "ABSORB" then
+		if type(amountMissed) ~= "number" or amountMissed <= 0 then return end
 		este_jogador.totalabsorbed = este_jogador.totalabsorbed + amountMissed
 		if _detalhes.SirusCustom.MurazondDmgSkip and alvo_name == "Мурозонд" then
 			return
 		end
-		return parser:spell_dmg(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, spelltype, amountMissed, -1, 1, nil, nil, nil, false, false, false)
+		return parser:spell_dmg(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, spelltype, 0, -1, spelltype, nil, nil, amountMissed, false, false, false)
 		--> It is non deterministic whether the 'SPELL_DAMAGE' or the 'SPELL_MISSED' log appears first. We handle both cases.
 		--> spell reflection
 	elseif missType == "REFLECT" and reflection_auras[alvo_serial] then
@@ -936,80 +922,6 @@ end
 	--> HEALING 	serach key: ~heal											|
 -----------------------------------------------------------------------------------------------------------------------------------------
 
-	-- https://github.com/TrinityCore/TrinityCore/blob/d81a9e5bc3b3e13b47332b3e7817bd0a0b228cbc/src/server/game/Spells/Auras/SpellAuraEffects.h#L313-L367
-	-- absorb order from trinitycore
-	local absorb_priority = {[65686] = 1, [65684] = 2, [58597] = 6, [28527] = 7, [47753] = 8}
-	for priority, list in _pairs({[3] = frost_ward_absorb_list, [4] = fire_ward_absorb_list, [5] = shadow_ward_absorb_list, [9] = ice_barrier_absorb_list, [10] = sacrifice_absorb_list}) do
-		for spellid in _pairs(list) do
-			absorb_priority[spellid] = priority
-		end
-	end
-
-	local function AbsorbAuraOrderPred(a, b)
-		local priorityA, priorityB = absorb_priority[a.spellid] or 11, absorb_priority[b.spellid] or 11
-		if priorityA ~= priorityB then
-			return priorityA < priorityB
-		end
-		return a.timestamp < b.timestamp
-	end
-
-	local function add_absorb(alvo_name, time, who_serial, who_name, who_flags, spellid, spellname)
-		local shields = escudo[alvo_name]
-		shields[#shields+1] = {timestamp = time, name = who_name, serial = who_serial, flags = who_flags, spellid = spellid, spellname = spellname}
-		_table_sort(shields, AbsorbAuraOrderPred)
-	end
-	function parser:heal_absorb(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, absorbed, spelltype)
-		local found_absorb
-
-		escudo[alvo_name] = escudo[alvo_name] or {}
-		for _, absorb in _ipairs(escudo[alvo_name]) do
-			-- check if we have twin val'kyr light essence and we took fire damage
-			if absorb.spellid == 65686 then
-				if _bit_band(spelltype, 0x4) == spelltype then
-					-- honestly I don't think this should be tracked as healing by details, the healing meters would be flooded with useless info.
-					--found_absorb = absorb
-					--break
-					return
-				end
-			-- check if we have twin val'kyr dark essence and we took shadow damage
-			elseif absorb.spellid == 65684 then
-				if _bit_band(spelltype, 0x20) == spelltype then
-					-- see above
-					--found_absorb = absorb
-					--break
-					return
-				end
-			-- check if its a frost ward
-			elseif frost_ward_absorb_list[absorb.spellid] then
-				-- only pick if its frost damage
-				if (_bit_band(spelltype, 0x10) == spelltype) then
-					found_absorb = absorb
-					break -- exit since wards are priority
-				end
-			-- check if its a fire ward
-			elseif fire_ward_absorb_list[absorb.spellid] then
-				-- only pick if its fire damage
-				if (_bit_band(spelltype, 0x4) == spelltype) then
-					found_absorb = absorb
-					break -- exit since wards are priority
-				end
-			-- check if its a shadow ward
-			elseif shadow_ward_absorb_list[absorb.spellid] then
-				-- only pick if its shadow damage
-				if (_bit_band(spelltype, 0x20) == spelltype) then
-					found_absorb = absorb
-					break -- exit since wards are priority
-				end
-			else
-				found_absorb = absorb
-				break -- exit since this should be the oldest absorb added and not a ward
-			end
-		end
-		if found_absorb then
-			return parser:heal(token, time, found_absorb.serial, found_absorb.name, found_absorb.flags, alvo_serial, alvo_name, alvo_flags, found_absorb.spellid, found_absorb.spellname, nil, absorbed, 0, 0, nil, true)
-		end -- should we do something if it expected to absorb but couldn't?
-	end
-
 function parser:heal(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, spelltype, amount, overhealing, absorbed, critical, is_shield)
 
 ------------------------------------------------------------------------------------------------
@@ -1088,7 +1000,7 @@ function parser:heal(token, time, who_serial, who_name, who_flags, alvo_serial, 
 ------------------------------------------------------------------------------------------------
 --> group checks
 
-	if(este_jogador.grupo) then
+	if (meu_dono or este_jogador).grupo then
 		--_current_combat.totals_grupo[2] = _current_combat.totals_grupo[2] + cura_efetiva
 		_current_gtotal[2] = _current_gtotal[2] + cura_efetiva
 	end
@@ -1151,6 +1063,10 @@ function parser:heal(token, time, who_serial, who_name, who_flags, alvo_serial, 
 		if(meu_dono) then
 			meu_dono.total = meu_dono.total + cura_efetiva --> heal do pet
 			meu_dono.targets[alvo_name] =(meu_dono.targets[alvo_name] or 0) + cura_efetiva
+			if is_shield then
+				meu_dono.totalabsorb = meu_dono.totalabsorb + cura_efetiva
+				meu_dono.targets_absorbs[alvo_name] = (meu_dono.targets_absorbs[alvo_name] or 0) + cura_efetiva
+			end
 		end
 
 		--> target amount
@@ -1168,6 +1084,7 @@ function parser:heal(token, time, who_serial, who_name, who_flags, alvo_serial, 
 
 		if(meu_dono) then
 			meu_dono.totalover = meu_dono.totalover + overhealing
+			meu_dono.targets_overheal[alvo_name] = (meu_dono.targets_overheal[alvo_name] or 0) + overhealing
 		end
 	end
 
@@ -1244,13 +1161,11 @@ if reflection_spellid[spellid] then
 	}
 end
 ------------------------------------------------------------------------------------------------
---> handle shields
---> healing done absorbs
-		-- this needs to be outside buff / debuffs for boss mechanics which absorb damage.
-		if(absorb_spell_list[spellid]) then
-			escudo[alvo_name] = escudo[alvo_name] or {}
-			add_absorb(alvo_name, time, who_serial, who_name, who_flags, spellid, spellname)
-		end
+	if absorb_spell_list[spellid] or suppressed_absorbs[spellid] then
+		parser:ApplyShield(time, who_serial, who_name, who_flags, alvo_serial, alvo_name, spellid, spellname)
+	elseif parser.traceAbsorbs and tipo == "BUFF" then
+		parser:ObserveAbsorbAura(time, alvo_serial, alvo_name, alvo_flags, spellid, false)
+	end
 	if(tipo == "BUFF") then
 		------------------------------------------------------------------------------------------------
 		--> buff uptime
@@ -1391,30 +1306,12 @@ end
 function parser:buff_refresh(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, spellschool, tipo, amount)
 
 ------------------------------------------------------------------------------------------------
---> handle shields
-------------------------------------------------------------------------------------------------
-		--> healing done(shields)
-		if alvo_name == nil then alvo_name = UNKNOWN end
-		-- this needs to be outside buff / debuffs for boss mechanics which absorb damage.
-		if(absorb_spell_list[spellid]) then
-			escudo[alvo_name] = escudo[alvo_name] or {}
-
-			-- refresh absorb if it's already applied by this player
-			local found = false
-			for _, applied_absorb in _ipairs(escudo[alvo_name]) do
-
-				if applied_absorb.spellid == spellid and applied_absorb.serial == who_serial then
-					applied_absorb.timestamp = time
-					found = true
-					break
-				end
-			end
-
-			-- create absorb data (this absorb was probably caused out of combat)
-			if not found then
-				add_absorb(alvo_name, time, who_serial, who_name, who_flags, spellid, spellname)
-			end
-		end
+	if alvo_name == nil then alvo_name = UNKNOWN end
+	if absorb_spell_list[spellid] or suppressed_absorbs[spellid] then
+		parser:ApplyShield(time, who_serial, who_name, who_flags, alvo_serial, alvo_name, spellid, spellname)
+	elseif parser.traceAbsorbs and tipo == "BUFF" then
+		parser:ObserveAbsorbAura(time, alvo_serial, alvo_name, alvo_flags, spellid, false)
+	end
 
 	if (tipo == "BUFF") then
 
@@ -1435,23 +1332,6 @@ function parser:buff_refresh(token, time, who_serial, who_name, who_flags, alvo_
 		end
 	end
 end
-function parser:unbuff_shield(alvo_name, who_serial, spellid)
-	escudo[alvo_name] = escudo[alvo_name] or {}
-	local index
-	for i, applied_absorb in _ipairs(escudo[alvo_name]) do
-		if applied_absorb.serial == who_serial and applied_absorb.spellid == spellid then
-			index = i
-			break
-		end
-	end
-
-	if index then
-		_table_remove(escudo[alvo_name], index)
-		_table_sort(escudo[alvo_name], AbsorbAuraOrderPred)
-	end
-end
-
-
 function parser:unbuff(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, spellschool, tipo, amount)
 -- print(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, spellschool, tipo, amount)
 ------------------------------------------------------------------------------------------------
@@ -1459,16 +1339,10 @@ function parser:unbuff(token, time, who_serial, who_name, who_flags, alvo_serial
 	if alvo_name == nil then
 		alvo_name = UNKNOWN;
 	end
-	if absorb_spell_list[spellid] then
-		escudo[alvo_name] = escudo[alvo_name] or {}
-		-- locate buff
-		for _, applied_absorb in _ipairs(escudo[alvo_name]) do
-			if applied_absorb.serial == who_serial and applied_absorb.spellid == spellid then
-				-- schedule removal of shield buff since absorbed damage is sent after unbuff is called.
-				C_Timer:After(0.1, function() parser:unbuff_shield(alvo_name, who_serial, spellid) end)
-				break
-			end
-		end
+	if absorb_spell_list[spellid] or suppressed_absorbs[spellid] then
+		parser:RemoveShield(who_serial, alvo_serial, alvo_name, spellid)
+	elseif parser.traceAbsorbs and tipo == "BUFF" then
+		parser:ObserveAbsorbAura(time, alvo_serial, alvo_name, alvo_flags, spellid, true)
 	end
 
 	if(tipo == "BUFF") then
@@ -1763,7 +1637,7 @@ function parser:energize(token, time, who_serial, who_name, who_flags, alvo_seri
 	--> add to combat total
 	_current_total[3][powertype] = _current_total[3][powertype] + amount
 
-	if(este_jogador.grupo) then
+	if (meu_dono or este_jogador).grupo then
 		_current_gtotal[3][powertype] = _current_gtotal[3][powertype] + amount
 	end
 
@@ -1776,6 +1650,7 @@ function parser:energize(token, time, who_serial, who_name, who_flags, alvo_seri
 	--> owner
 	if(meu_dono) then
 		meu_dono.total = meu_dono.total + amount
+		meu_dono.targets[alvo_name] = (meu_dono.targets[alvo_name] or 0) + amount
 	end
 
 	--> actor spells table
@@ -2486,11 +2361,7 @@ function parser:environment(token, time, who_serial, who_name, who_flags, alvo_s
 		spelid = 8
 	end
 
-	if absorbed and absorbed > 0 and alvo_name and escudo[alvo_name] and who_name then
-		parser:heal_absorb(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, absorbed, school or 1)
-	end
-
-	return parser:spell_dmg(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spelid or 1, env_type, 00000003, amount, -1, 1) --> localize-me
+	return parser:spell_dmg(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spelid or 1, env_type, school or 1, amount, overkill, school or 1, resisted, blocked, absorbed, critical, glacing, crushing)
 end
 
 -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------

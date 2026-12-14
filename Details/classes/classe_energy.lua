@@ -9,7 +9,7 @@ local _pairs = pairs
 local _unpack = unpack
 local _type = type
 --api locals
-local _GetSpellInfo = _detalhes.getspellinfo
+local _GetSpellInfo = _detalhes.GetSpellDisplayInfo
 local GameTooltip = GameTooltip
 local _IsInRaid = IsInRaid
 local _IsInGroup = IsInGroup
@@ -332,7 +332,6 @@ function atributo_energy:AtualizaBarra (instancia, barras_container, qual_barra,
 	local esta_barra = barras_container [qual_barra] --> pega a refer�ncia da barra na janela
 
 	if (not esta_barra) then
-		print ("DEBUG: problema com <instancia.esta_barra> "..qual_barra.." "..lugar)
 		return
 	end
 
@@ -697,16 +696,10 @@ function atributo_energy:MontaInfoRegenRecebido()
 			barra.on_focus = false
 		end
 
-		self:FocusLock (barra, tabela[1])
-
-		local spellname, _, spellicon = _GetSpellInfo (tabela [1])
-		local percent = tabela [2] / total_regenerado * 100
+		local spellname, _, spellicon = info.GetSpellInfo (tabela [1])
+		local percent = info.Percent (tabela [2], total_regenerado)
 
 		self:UpdadeInfoBar (barra, index, tabela[1], spellname, tabela[2], _detalhes:comma_value (tabela[2]), max_, percent, spellicon)
-
-		if (self.detalhes and self.detalhes == barra.show) then
-			self:MontaDetalhes (self.detalhes, barra)
-		end
 
 	end
 
@@ -761,25 +754,8 @@ function atributo_energy:MontaInfoRegenRecebido()
 		end
 
 		barra.texto_esquerdo:SetText (index..instancia.divisores.colocacao..tabela[1])
-		barra.texto_direita:SetText (_detalhes:comma_value (tabela[2]) .. " (" .. _cstr("%.1f", tabela[2]/total_regenerado * 100) .. ")")
-
-		if (barra.mouse_over) then --> atualizar o tooltip
-			if (barra.isAlvo) then
-				GameTooltip:Hide()
-				GameTooltip:SetOwner (barra, "ANCHOR_TOPRIGHT")
-				if (not barra.minha_tabela:MontaTooltipAlvos (barra, index)) then
-					return
-				end
-				GameTooltip:Show()
-			end
-		end
-
-		barra.minha_tabela = self
-
-		--print ("nome_inimigo = ", tabela [1])
-		barra.nome_inimigo = tabela [1]
-
-		barra:Show()
+		barra.texto_direita:SetText (_cstr ("%s (%.1f%%)", _detalhes:comma_value (tabela[2]), info.Percent (tabela[2], total_regenerado)))
+		info.UpdateTargetBar (barra, self, tabela[1])
 	end
 
 end
@@ -790,7 +766,7 @@ function atributo_energy:MontaDetalhesRegenRecebido (nome, barra)
 		barra:Hide()
 	end
 
-	reset_tooltips_table()
+	local sources = {}
 
 	local barras = info.barras3
 	local instancia = info.instancia
@@ -806,39 +782,23 @@ function atributo_energy:MontaDetalhesRegenRecebido (nome, barra)
 
 	--> who is regenerating with the spell -> nome
 
-	--> spells:
-	local i = 1
-
 	for index, actor in _ipairs (container._ActorTable) do
 		if (actor.powertype == powertype) then
 			local spell = actor.spells._ActorTable [spellid]
 			if (spell) then
 				local on_self = spell.targets [who_name]
 				if (on_self) then
-					local t = energy_tooltips_table [i]
-					if (not t) then
-						energy_tooltips_table [i] = {}
-						t = energy_tooltips_table [i]
-					end
-					t[1], t[2], t[3] = actor.nome, on_self, actor.classe
-					i = i + 1
+					sources [#sources+1] = {actor.nome, on_self, actor.classe}
 				end
 			end
 		end
 	end
 
-	i = i - 1
-
-	if (i < 1) then
-		return
-	end
-
-	_table_sort (energy_tooltips_table, _detalhes.Sort2)
-
-	local max_ = energy_tooltips_table [1][2]
+	_table_sort (sources, _detalhes.Sort2)
+	local max_ = sources [1] and sources [1][2] or 0
 
 	local barra
-	for index, tabela in _ipairs (energy_tooltips_table) do
+	for index, tabela in _ipairs (sources) do
 
 		if (tabela [2] < 1) then
 			break
@@ -858,12 +818,17 @@ function atributo_energy:MontaDetalhesRegenRecebido (nome, barra)
 		end
 
 		barra.texto_esquerdo:SetText (index .. "." .. tabela [1])
-		barra.texto_direita:SetText (_detalhes:comma_value (tabela[2]) .." (" .. _cstr("%.1f", tabela[2] / total_regenerado * 100) .."%)")
+		barra.texto_direita:SetText (_detalhes:comma_value (tabela[2]) .." (" .. _cstr("%.1f", info.Percent (tabela[2], total_regenerado)) .."%)")
 
-		barra.textura:SetStatusBarColor (_unpack (_detalhes.class_colors [tabela[3]]))
+		local color = _detalhes.class_colors [tabela[3]]
+		if (color) then
+			barra.textura:SetStatusBarColor (_unpack (color))
+		else
+			barra.textura:SetStatusBarColor (1, 1, 1, 1)
+		end
 		barra.icone:SetTexture ("Interface\\AddOns\\Details\\images\\classes_small")
 
-		barra.icone:SetTexCoord (_unpack (_detalhes.class_coords [tabela[3]]))
+		barra.icone:SetTexCoord (_unpack (_detalhes.class_coords [tabela[3]] or _detalhes.class_coords.UNKNOW))
 
 		barra:Show() --> mostra a barra
 
@@ -874,56 +839,14 @@ function atributo_energy:MontaDetalhesRegenRecebido (nome, barra)
 end
 
 function atributo_energy:MontaTooltipAlvos (esta_barra, index)
-
-	local instancia = info.instancia
-	local tabela_do_combate = instancia.showing
-	local container = tabela_do_combate [class_type]
-
-	local total_regenerado = self.received
-	local my_name = self.nome
-
-	reset_tooltips_table()
-
-	-- actor nome
-
-	local actor = container._ActorTable [container._NameIndexTable [esta_barra.nome_inimigo]]
-
-	--print ("Mouse Over", actor, esta_barra.nome_inimigo, self.tipo)
-
-	if (actor) then
-		--> spells:
-		local i = 1
-
-		for spellid, spell in _pairs (actor.spells._ActorTable) do
-			local on_self = spell.targets [my_name]
-			if (on_self) then
-				local t = energy_tooltips_table [i]
-				if (not t) then
-					energy_tooltips_table [i] = {}
-					t = energy_tooltips_table [i]
-				end
-				t[1], t[2], t[3] = spellid, on_self, ""
-				i = i + 1
-			end
-		end
-
-		i = i - 1
-		_table_sort (energy_tooltips_table, _detalhes.Sort2)
-
-		--print (i, #energy_tooltips_table)
-
-		for index, spell in _ipairs (energy_tooltips_table) do
-			if (spell [2] < 1) then
-				break
-			end
-
-			local spellname, _, spellicon = _GetSpellInfo (spell [1])
-			GameTooltip:AddDoubleLine (spellname .. ": ", _detalhes:comma_value (spell [2]) .. " (" .. _cstr ("%.1f", (spell [2] / total_regenerado) * 100).."%)", 1, 1, 1, 1, 1, 1)
-			GameTooltip:AddTexture (spellicon)
-		end
+	local actor = info.instancia.showing (class_type, esta_barra.nome_inimigo)
+	local spells = info.GetTargetSpells (actor, self.nome)
+	for _, spell in _ipairs (spells) do
+		local name, _, icon = info.GetSpellInfo (spell[1])
+		GameTooltip:AddDoubleLine (name .. ": ", _cstr ("%s (%.1f%%)", _detalhes:comma_value (spell[2]), info.Percent (spell[2], self.received)), 1, 1, 1, 1, 1, 1)
+		GameTooltip:AddTexture (icon)
 	end
-
-	return true
+	return #spells > 0
 end
 
 
@@ -953,35 +876,6 @@ end
 				end
 			end
 
-		end
-
-	--> restaura e liga o ator com a sua shadow durante a inicializa��o
-
-		function atributo_energy:r_onlyrefresh_shadow (actor)
-
-			--> criar uma shadow desse ator se ainda n�o tiver uma
-				local overall_energy = _detalhes.tabela_overall [3]
-				local shadow = overall_energy:GetShadowOf (actor)
-
-			--> restaura a meta e indexes ao ator
-				_detalhes.refresh:r_atributo_energy (actor, shadow)
-				shadow.powertype = actor.powertype
-
-			--> targets
-				for target_name, amount in _pairs (actor.targets) do
-					shadow.targets [target_name] = 0
-				end
-
-			--> spells
-				for spellid, habilidade in _pairs (actor.spells._ActorTable) do
-					local habilidade_shadow = shadow.spells:PegaHabilidade (spellid, true, "SPELL_ENERGY", false)
-					--> spell targets
-					for target_name, amount in _pairs (habilidade.targets) do
-						habilidade_shadow.targets [target_name] = 0
-					end
-				end
-
-			return shadow
 		end
 
 		function atributo_energy:r_connect_shadow (actor, no_refresh, combat_object)
@@ -1014,10 +908,12 @@ end
 				shadow.powertype = actor.powertype
 
 			--> total no combate overall (captura de dados)
-				host_combat.totals[3] [actor.powertype] = host_combat.totals[3] [actor.powertype] + actor.total
+				if (not actor.owner and not actor.ownerName) then
+					host_combat.totals[3] [actor.powertype] = host_combat.totals[3] [actor.powertype] + actor.total
 
-				if (actor.grupo) then
-					host_combat.totals_grupo[3][actor.powertype] = host_combat.totals_grupo[3][actor.powertype] + actor.total
+					if (actor.grupo) then
+						host_combat.totals_grupo[3][actor.powertype] = host_combat.totals_grupo[3][actor.powertype] + actor.total
+					end
 				end
 
 			--> targets

@@ -2,7 +2,6 @@
 local _cstr = string.format
 local _math_floor = math.floor
 local _table_sort = table.sort
-local _table_insert = table.insert
 local _setmetatable = setmetatable
 local _getmetatable = getmetatable
 local _ipairs = ipairs
@@ -11,7 +10,7 @@ local _math_min = math.min
 local _unpack = unpack
 local _type = type
 --api locals
-local _GetSpellInfo = _detalhes.getspellinfo
+local _GetSpellInfo = _detalhes.GetSpellDisplayInfo
 local GameTooltip = GameTooltip
 local _IsInRaid = IsInRaid
 local _IsInGroup = IsInGroup
@@ -113,6 +112,10 @@ local backgroundColor = {0, 0, 0, 1}
 local backgroud_bar_damage = {value = 100, texture = [[Interface\AddOns\Details\images\bar_serenity]], color = {1, 0, 0, 0.1}}
 --local backgroud_bar_heal = {value = 100, texture = [[Interface\AddOns\Details\images\bar_background]], color = {0, 0, 0, 1}}
 
+local function deathHealthPercent (event, maxHealth)
+	return _math_min (100, _math_floor (info.Percent (event [5] or 0, maxHealth)))
+end
+
 function _detalhes:ToolTipDead (instancia, morte, esta_barra, keydown)
 
 	local eventos = morte [1]
@@ -134,18 +137,13 @@ function _detalhes:ToolTipDead (instancia, morte, esta_barra, keydown)
 	--death parser
 	for index, event in _ipairs (eventos) do
 
-		local hp = _math_floor (event[5]/hp_max*100)
-		if (hp > 100) then
-			hp = 100
-		end
-
-		local evtype = event [1]
-		local spellname, _, spellicon = _GetSpellInfo (event [2])
-		local amount = event [3]
 		local time = event [4]
-		local source = event [6]
-
 		if (time + 12 > hora_da_morte) then
+			local hp = deathHealthPercent (event, hp_max)
+			local evtype = event [1]
+			local spellname, _, spellicon = _GetSpellInfo (event [2])
+			local amount = event [3]
+			local source = event [6] or "?"
 			if (type (evtype) == "boolean") then
 				--> is damage or heal
 				if (evtype) then
@@ -218,7 +216,7 @@ function _detalhes:ToolTipDead (instancia, morte, esta_barra, keydown)
 
 	if (battleress) then
 		local nome_magia, _, icone_magia = _GetSpellInfo (battleress [2])
-		GameCooltip:AddLine (_cstr ("+%.1fs %s (%s)", battleress[4] - hora_da_morte, nome_magia, battleress[6]), "", 1, "white")
+		GameCooltip:AddLine (_cstr ("+%.1fs %s (%s)", battleress[4] - hora_da_morte, nome_magia, battleress[6] or "?"), "", 1, "white")
 		GameCooltip:AddIcon ("Interface\\Glues\\CharacterSelect\\Glues-AddOn-Icons", 1, 1, nil, nil, .75, 1, 0, 1)
 		GameCooltip:AddStatusBar (0, 1, .5, .5, .5, .5, false, {value = 100, color = {.5, .5, .5, 1}, specialSpark = false, texture = [[Interface\AddOns\Details\images\bar4_vidro]]})
 	end
@@ -294,7 +292,7 @@ end
 function atributo_misc:ReportSingleDeadLine (morte, instancia)
 
 
-	local max_health = morte [5]
+	local max_health = morte [5] or 0
 	local time_of_death = morte [2]
 
 
@@ -306,23 +304,10 @@ function atributo_misc:ReportSingleDeadLine (morte, instancia)
 		if (evento [1] and type (evento [1]) == "boolean") then --> damage
 			if (evento [3]) then
 				local elapsed = _cstr ("%.1f", evento [4] - time_of_death) .."s"
-				local spellname, _, spellicon = _GetSpellInfo (evento [2])
-				local spelllink
-
-				if (evento [2] == 1) then
-					spelllink = GetSpellLink (6603)
-				elseif (evento [2] > 10) then
-					spelllink = GetSpellLink (evento [2])
-				else
-					spelllink = spellname
-				end
-
-				local source = _detalhes:GetOnlyName (evento [6])
+				local spelllink = _detalhes:GetSpellLink (evento [2])
+				local source = _detalhes:GetOnlyName (evento [6] or "?")
 				local amount = evento [3]
-				local hp = _math_floor (evento [5] / max_health * 100)
-				if (hp > 100) then
-					hp = 100
-				end
+				local hp = deathHealthPercent (evento, max_health)
 
 				report_array[#report_array+1] = {elapsed .. " ", spelllink, " (" .. source .. ")", _cstr ("-%s (%s%%) ", _detalhes:ToK (amount), hp)}
 			end
@@ -333,32 +318,19 @@ function atributo_misc:ReportSingleDeadLine (morte, instancia)
 
 			if (amount > _detalhes.deathlog_healingdone_min) then
 				local elapsed = _cstr ("%.1f", evento [4] - time_of_death) .."s"
-				local spelllink = GetSpellLink (evento [2])
-				local source = _detalhes:GetOnlyName (evento [6])
-				local spellname, _, spellicon = _GetSpellInfo (evento [2])
-
-				local hp = _math_floor (evento [5] / max_health * 100)
-				if (hp > 100) then
-					hp = 100
-				end
-
-				if (_detalhes.report_heal_links) then
-					report_array[#report_array+1] = {elapsed .. " ", spelllink, " (" .. source .. ")", _cstr ("+%s (%s%%) ", _detalhes:ToK (amount), hp)}
-				else
-					report_array[#report_array+1] = {elapsed .. " ", spellname, " (" .. source .. ")", _cstr ("+%s (%s%%) ", _detalhes:ToK (amount), hp)}
-				end
+				local spell = _detalhes.report_heal_links and _detalhes:GetSpellLink (evento [2]) or _GetSpellInfo (evento [2])
+				local source = _detalhes:GetOnlyName (evento [6] or "?")
+				local hp = deathHealthPercent (evento, max_health)
+				report_array[#report_array+1] = {elapsed .. " ", spell, " (" .. source .. ")", _cstr ("+%s (%s%%) ", _detalhes:ToK (amount), hp)}
 			end
 
 		elseif (type (evento [1]) == "number" and evento [1] == 4) then --> debuff
 
 			local elapsed = _cstr ("%.1f", evento [4] - time_of_death) .."s"
-			local spelllink = GetSpellLink (evento [2])
-			local source = _detalhes:GetOnlyName (evento [6])
+			local spelllink = _detalhes:GetSpellLink (evento [2])
+			local source = _detalhes:GetOnlyName (evento [6] or "?")
 			local stacks = evento [3]
-			local hp = _math_floor (evento [5] / max_health * 100)
-			if (hp > 100) then
-				hp = 100
-			end
+			local hp = deathHealthPercent (evento, max_health)
 
 			report_array[#report_array+1] = {elapsed .. " ", "x" .. stacks .. "" .. spelllink, " (" .. source .. ")", "(" .. hp .. "%) "}
 		end
@@ -387,7 +359,7 @@ function atributo_misc:ReportSingleCooldownLine (misc_actor, instancia)
 
 	for i, spell in _ipairs (cooldowns_used) do
 
-		local spelllink = GetSpellLink (spell [1])
+		local spelllink = _detalhes:GetSpellLink (spell [1])
 		reportar [#reportar+1] = spelllink .. ": " .. spell [2]
 
 		for target_name, amount in _pairs (spell[3].targets) do
@@ -457,7 +429,6 @@ function atributo_misc:DeadAtualizarBarra (morte, qual_barra, colocacao, instanc
 	local esta_barra = instancia.barras[qual_barra] --> pega a refer�ncia da barra na janela
 
 	if (not esta_barra) then
-		print ("DEBUG: problema com <instancia.esta_barra> "..qual_barra.." "..lugar)
 		return
 	end
 
@@ -685,7 +656,6 @@ function atributo_misc:AtualizaBarra (instancia, barras_container, qual_barra, l
 	local esta_barra = barras_container [qual_barra] --> pega a refer�ncia da barra na janela
 
 	if (not esta_barra) then
-		print ("DEBUG: problema com <instancia.esta_barra> "..qual_barra.." "..lugar)
 		return
 	end
 
@@ -1706,9 +1676,22 @@ end
 
 
 local breakdown_keys = {
-	[3] = {total = "interrupt", spells = "interrupt_spells", targets = "interrupt_targets", what = "interrompeu_oque"},
-	[4] = {total = "dispell", spells = "dispell_spells", targets = "dispell_targets", what = "dispell_oque"},
+	[3] = {total = "interrupt", count = "counter", spells = "interrupt_spells", targets = "interrupt_targets", what = "interrompeu_oque"},
+	[4] = {total = "dispell", count = "dispell", spells = "dispell_spells", targets = "dispell_targets", what = "dispell_oque"},
 }
+
+local function AddMiscSpells (rows, actor, keys, total, petName)
+	local container = actor and actor [keys.spells]
+	if (not container) then
+		return
+	end
+	local suffix = petName and " (|cFFDDDDDD" .. petName:gsub (" <.*", "") .. "|r)"
+	for spellid, spell in _pairs (container._ActorTable) do
+		local count = spell [keys.count] or 0
+		local name, _, icon = info.GetSpellInfo (spellid)
+		rows [#rows+1] = {spellid, count, info.Percent (count, total), suffix and name .. suffix or name, icon, petName and actor}
+	end
+end
 
 ---------> DETALHES BIFURCA��O
 function atributo_misc:MontaInfo()
@@ -1718,47 +1701,20 @@ function atributo_misc:MontaInfo()
 	end
 
 
-	local meu_total = self [keys.total]
+	local meu_total = _math_floor (self [keys.total] or 0)
 
-	if (not self [keys.spells]) then
+	if (not meu_total or meu_total <= 0) then
 		return
 	end
-
-	local minha_tabela = self [keys.spells]._ActorTable
 
 	local barras = info.barras1
 	local instancia = info.instancia
 
 	local meus_interrupts = {}
 
-	--player
-	local spell_cache_int = {}
-	for _spellid, _tabela in _pairs (minha_tabela) do --> da foreach em cada spellid do container
-		local cached = spell_cache_int[_spellid]
-		if not cached then
-			local _nome, _, _icone = _GetSpellInfo (_spellid)
-			cached = {name = _nome, icon = _icone}
-			spell_cache_int[_spellid] = cached
-		end
-		_table_insert (meus_interrupts, {_spellid, _tabela.counter, _tabela.counter/meu_total*100, cached.name, cached.icon})
-	end
-	--pet
-	local ActorPets = self.pets
-	local class_color = "FFDDDDDD"
-	for _, PetName in _ipairs (ActorPets) do
-		local PetActor = instancia.showing (class_type, PetName)
-		if (PetActor and PetActor [keys.spells]) then
-			local PetSkillsContainer = PetActor [keys.spells]._ActorTable
-			for _spellid, _skill in _pairs (PetSkillsContainer) do --> da foreach em cada spellid do container
-				local cached = spell_cache_int[_spellid]
-				if not cached then
-					local _nome, _, _icone = _GetSpellInfo (_spellid)
-					cached = {name = _nome, icon = _icone}
-					spell_cache_int[_spellid] = cached
-				end
-				_table_insert (meus_interrupts, {_spellid, _skill.counter, _skill.counter/meu_total*100, cached.name .. " (|c" .. class_color .. PetName:gsub ((" <.*"), "") .. "|r)", cached.icon, PetActor})
-			end
-		end
+	AddMiscSpells (meus_interrupts, self, keys, meu_total)
+	for _, petName in _ipairs (self.pets) do
+		AddMiscSpells (meus_interrupts, instancia.showing (class_type, petName), keys, meu_total, petName)
 	end
 
 	_table_sort (meus_interrupts, _detalhes.Sort2)
@@ -1766,7 +1722,7 @@ function atributo_misc:MontaInfo()
 	local amt = #meus_interrupts
 	gump:JI_AtualizaContainerBarras (amt)
 
-	local max_ = meus_interrupts [1][2] --> dano que a primeiro magia vez
+	local max_ = meus_interrupts [1] and meus_interrupts [1][2] or 0
 
 	local barra
 	for index, tabela in _ipairs (meus_interrupts) do
@@ -1780,14 +1736,10 @@ function atributo_misc:MontaInfo()
 			barra.on_focus = false --> isso aqui � a parte da sele��o e descele��o
 		end
 
-		--> isso aqui � tudo da sele��o e descele��o das barras
-
-		self:FocusLock (barra, tabela[1])
-
 		if (index == 1) then
 			barra.textura:SetValue (100)
 		else
-			barra.textura:SetValue (tabela[2]/max_*100) --> muito mais rapido...
+			barra.textura:SetValue (info.Percent (tabela[2], max_)) --> muito mais rapido...
 		end
 
 		barra.texto_esquerdo:SetText (index..instancia.divisores.colocacao..tabela[4]) --seta o texto da esqueda
@@ -1799,9 +1751,8 @@ function atributo_misc:MontaInfo()
 		barra.show = tabela[1] --> grava o spellid na barra
 		barra:Show() --> mostra a barra
 
-		if (self.detalhes and self.detalhes == barra.show) then
-			self:MontaDetalhes (self.detalhes, barra) --> poderia deixar isso pro final e montar uma tail call??
-		end
+		barra.other_actor = tabela[6]
+		self:FocusLock (barra, barra.show)
 	end
 
 	--> Alvos do interrupt
@@ -1836,23 +1787,9 @@ function atributo_misc:MontaInfo()
 		end
 
 		barra.texto_esquerdo:SetText (index..instancia.divisores.colocacao..tabela[1]) --seta o texto da esqueda
-		barra.texto_direita:SetText (_cstr ("%s %s%.1f%s", tabela[2], instancia.divisores.abre, tabela[2]/meu_total*100, instancia.divisores.fecha)) --seta o texto da direita
+		barra.texto_direita:SetText (_cstr ("%s %s%.1f%%%s", tabela[2], instancia.divisores.abre, tabela[2]/meu_total*100, instancia.divisores.fecha)) --seta o texto da direita
 
-		if (barra.mouse_over) then --> atualizar o tooltip
-			if (barra.isAlvo) then
-				GameTooltip:Hide()
-				GameTooltip:SetOwner (barra, "ANCHOR_TOPRIGHT")
-				if (not barra.minha_tabela:MontaTooltipAlvos (barra, index)) then
-					return
-				end
-				GameTooltip:Show()
-			end
-		end
-
-		barra.minha_tabela = self --> grava o jogador na tabela
-		barra.nome_inimigo = tabela [1] --> salva o nome do inimigo na barra --> isso � necess�rio?
-
-		barra:Show()
+		info.UpdateTargetBar (barra, self, tabela[1])
 	end
 
 end
@@ -1869,18 +1806,17 @@ function atributo_misc:MontaDetalhes (spellid, barra)
 		barra:Hide()
 	end
 
-	local esta_magia = self [keys.spells]._ActorTable [spellid]
-	if (not esta_magia) then
+	local container = (barra.other_actor or self) [keys.spells]
+	local esta_magia = container and container._ActorTable [spellid]
+	if (not esta_magia or not esta_magia [keys.what]) then
 		return
 	end
 
 	--> icone direito superior
-	local nome, _, icone = _GetSpellInfo (spellid)
-	local infospell = {nome, nil, icone}
+	local _, _, icone = info.GetSpellInfo (spellid)
+	info.spell_icone:SetTexture (icone)
 
-	_detalhes.janela_info.spell_icone:SetTexture (infospell[3])
-
-	local total = self [keys.total]
+	local total = _math_floor (self [keys.total] or 0)
 
 
 
@@ -1892,7 +1828,7 @@ function atributo_misc:MontaDetalhes (spellid, barra)
 		habilidades_alvos [#habilidades_alvos+1] = {spellid, amt}
 	end
 	_table_sort (habilidades_alvos, _detalhes.Sort2)
-	local max_ = habilidades_alvos[1][2]
+	local max_ = habilidades_alvos[1] and habilidades_alvos[1][2] or 0
 
 	local barra
 	for index, tabela in _ipairs (habilidades_alvos) do
@@ -1909,10 +1845,10 @@ function atributo_misc:MontaDetalhes (spellid, barra)
 			barra.textura:SetValue (tabela[2]/max_*100) --> muito mais rapido...
 		end
 
-		local nome, _, icone = _GetSpellInfo (tabela[1])
+		local nome, _, icone = info.GetSpellInfo (tabela[1])
 
 		barra.texto_esquerdo:SetText (index..instancia.divisores.colocacao..nome) --seta o texto da esqueda
-		barra.texto_direita:SetText (_cstr ("%s %s%.1f%%%s", tabela[2], instancia.divisores.abre, tabela[2]/total*100, instancia.divisores.fecha)) --seta o texto da direita
+		barra.texto_direita:SetText (_cstr ("%s %s%.1f%%%s", tabela[2], instancia.divisores.abre, info.Percent (tabela[2], total), instancia.divisores.fecha)) --seta o texto da direita
 
 		barra.icone:SetTexture (icone)
 
@@ -1925,49 +1861,14 @@ function atributo_misc:MontaDetalhes (spellid, barra)
 
 end
 
-function atributo_misc:MontaTooltipAlvos (esta_barra, index)
-
-	local inimigo = esta_barra.nome_inimigo
-
-	local container
-	local indexForTab =  info.instancia.sub_atributo
-	if (indexForTab == 3) then --interrupt
-		container = self.interrupt_spells._ActorTable
-	elseif (indexForTab == 4) then -- dispels
-		container = self.dispell_spells._ActorTable
+function atributo_misc:MontaTooltipAlvos (esta_barra, index, instancia)
+	local keys = breakdown_keys [info.sub_atributo]
+	if (not keys) then
+		return false
 	end
-
-	local habilidades = {}
-	local total = self.interrupt
-
-	for spellid, tabela in _pairs (container) do
-		--> tabela = classe_damage_habilidade
-		local alvos = tabela.targets
-		for target_name, amount in _pairs (alvos) do
-			--> tabela = classe_target
-			if (target_name == inimigo) then
-				habilidades [#habilidades+1] = {spellid, amount}
-			end
-		end
-	end
-
-	_table_sort (habilidades, _detalhes.Sort2)
-
-	GameTooltip:AddLine (index..". "..inimigo)
-	GameTooltip:AddLine ((indexForTab == 3 and Loc ["STRING_SPELL_INTERRUPTED"] or indexForTab == 4 and "Цели рассеивания") .. ":")
-	GameTooltip:AddLine (" ")
-
-	for index, tabela in _ipairs (habilidades) do
-		local nome, rank, icone = _GetSpellInfo (tabela[1])
-		if (index < 8) then
-			GameTooltip:AddDoubleLine (_cstr ("%d. |T%s:0|t %s", index, icone, nome), _cstr ("%s (%.1f%%)", tabela[2], tabela[2]/total*100), 1, 1, 1, 1, 1, 1)
-		else
-			GameTooltip:AddDoubleLine (_cstr ("%d. %s", index, nome), _cstr ("%s (%.1f%%)", tabela[2], tabela[2]/total*100), .65, .65, .65, .65, .65, .65)
-		end
-	end
-
-	return true
-
+	local spells = info.GetTargetSpells (self, esta_barra.nome_inimigo, (instancia or info.instancia).showing, keys.spells)
+	local title = info.sub_atributo == 3 and Loc ["STRING_SPELL_INTERRUPTED"] or Loc ["STRING_DISPELLED"]
+	return info.AddTargetSpellLines (spells, esta_barra, index, title, _math_floor (self [keys.total] or 0))
 end
 
 --controla se o dps do jogador esta travado ou destravado
@@ -1999,102 +1900,6 @@ end
 			end
 		end
 
-local refresh_alvos = function (container1, container2)
-	for target_name, amount in _pairs (container2) do
-		container1 [target_name] = container1 [target_name] or 0
-	end
-end
-local refresh_habilidades = function (container1, container2)
-	for spellid, habilidade in _pairs (container2._ActorTable) do
-		local habilidade_shadow = container1:PegaHabilidade (spellid, true, nil, true)
-		refresh_alvos (habilidade_shadow.targets , habilidade.targets)
-	end
-end
-
-local refresh_counter = function (shadow, actor, key, what_key)
-	local spells_key = key .. "_spells"
-	refresh_alvos (shadow [key .. "_targets"], actor [key .. "_targets"])
-	refresh_habilidades (shadow [spells_key], actor [spells_key])
-	for spellid, habilidade in _pairs (actor [spells_key]._ActorTable) do
-		local habilidade_shadow = shadow [spells_key]:PegaHabilidade (spellid, true, nil, true)
-		habilidade_shadow [what_key] = habilidade_shadow [what_key] or {}
-	end
-end
-
-function atributo_misc:r_onlyrefresh_shadow (actor)
-
-	local overall_misc = _detalhes.tabela_overall [4]
-	if (not actor.nome) then
-		actor.nome = "unknown"
-	end
-	local shadow = overall_misc:GetShadowOf (actor)
-
-	_detalhes.refresh:r_atributo_misc (actor, shadow)
-
-	--> spell cast
-	if (actor.spell_cast) then
-		if (not shadow.spell_cast) then
-			shadow.spell_cast = {}
-		end
-		for spellid, _ in _pairs (actor.spell_cast) do
-			shadow.spell_cast [spellid] = shadow.spell_cast [spellid] or 0
-		end
-	end
-
-	--> cc done
-		if (actor.cc_done) then
-			refresh_alvos (shadow.cc_done_targets, actor.cc_done_targets)
-			refresh_habilidades (shadow.cc_done_spells, actor.cc_done_spells)
-		end
-
-	--> cooldowns
-		if (actor.cooldowns_defensive) then
-			refresh_alvos (shadow.cooldowns_defensive_targets, actor.cooldowns_defensive_targets)
-			refresh_habilidades (shadow.cooldowns_defensive_spells, actor.cooldowns_defensive_spells)
-		end
-
-	--> buff uptime
-		if (actor.buff_uptime) then
-			refresh_alvos (shadow.buff_uptime_targets, actor.buff_uptime_targets)
-			refresh_habilidades (shadow.buff_uptime_spells, actor.buff_uptime_spells)
-		end
-
-	--> debuff uptime
-		if (actor.debuff_uptime) then
-			refresh_habilidades (shadow.debuff_uptime_spells, actor.debuff_uptime_spells)
-			if (actor.boss_debuff) then
-				--
-			else
-				refresh_alvos (shadow.debuff_uptime_targets, actor.debuff_uptime_targets)
-			end
-
-		end
-
-	--> interrupt
-		if (actor.interrupt) then
-			refresh_counter (shadow, actor, "interrupt", "interrompeu_oque")
-		end
-
-	--> ress
-		if (actor.ress) then
-			refresh_alvos (shadow.ress_targets, actor.ress_targets)
-			refresh_habilidades (shadow.ress_spells, actor.ress_spells)
-		end
-
-	--> dispell
-		if (actor.dispell) then
-			refresh_counter (shadow, actor, "dispell", "dispell_oque")
-		end
-
-	--> cc break
-		if (actor.cc_break) then
-			refresh_counter (shadow, actor, "cc_break", "cc_break_oque")
-		end
-
-	return shadow
-
-end
-
 local somar_keys = function (habilidade, habilidade_tabela1)
 	for key, value in _pairs (habilidade) do
 		if (_type (value) == "number") then
@@ -2109,11 +1914,16 @@ local somar_alvos = function (container1, container2)
 		container1 [target_name] = (container1 [target_name] or 0) + amount
 	end
 end
-local somar_habilidades = function (container1, container2)
+local somar_habilidades = function (container1, container2, what_key)
 	for spellid, habilidade in _pairs (container2._ActorTable) do
 		local habilidade_tabela1 = container1:PegaHabilidade (spellid, true, nil, false)
 		somar_alvos (habilidade_tabela1.targets, habilidade.targets)
 		somar_keys (habilidade, habilidade_tabela1)
+		if (what_key and habilidade [what_key]) then
+			local counts = habilidade_tabela1 [what_key] or {}
+			habilidade_tabela1 [what_key] = counts
+			somar_alvos (counts, habilidade [what_key])
+		end
 	end
 end
 
@@ -2135,20 +1945,9 @@ local connect_counter = function (shadow, actor, host_combat, key, what_key)
 	end
 
 	somar_alvos (shadow [targets_key], actor [targets_key])
-	somar_habilidades (shadow [spells_key], actor [spells_key])
-
-	if (what_key) then
-		for spellid, habilidade in _pairs (actor [spells_key]._ActorTable) do
-			local habilidade_shadow = shadow [spells_key]:PegaHabilidade (spellid, true, nil, true)
-			habilidade_shadow [what_key] = habilidade_shadow [what_key] or {}
-			local shadow_what = habilidade_shadow [what_key]
-			for _spellid, amount in _pairs (habilidade [what_key]) do
-				shadow_what [_spellid] = (shadow_what [_spellid] or 0) + amount
-			end
-		end
-		for spellid, amount in _pairs (actor [what_key]) do
-			shadow [what_key] [spellid] = (shadow [what_key] [spellid] or 0) + amount
-		end
+	somar_habilidades (shadow [spells_key], actor [spells_key], what_key)
+	if (what_key and actor [what_key]) then
+		somar_alvos (shadow [what_key], actor [what_key])
 	end
 end
 

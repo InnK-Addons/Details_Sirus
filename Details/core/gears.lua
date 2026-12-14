@@ -7,8 +7,7 @@ local select = select
 local floor = floor
 
 local GetNumGroupMembers = GetNumGroupMembers
--- local LibGroupTalents = LibStub ("LibGroupTalents-1.0")
-local LibGroupInSpecT = LibStub ("LibGroupInSpecT-1.1") --disabled due to classic wow
+local LibGroupTalents = LibStub ("LibGroupTalents-1.0")
 
 local store_instances = _detalhes.EncounterInformation
 
@@ -1775,23 +1774,18 @@ function _detalhes:GetSpecFromSerial (guid)
 	return _detalhes.cached_specs [guid]
 end
 
-function _detalhes:LibGroupInSpecT_UpdateReceived (event, guid, unitid, info)
-	if (_detalhes.debug) then
-		_detalhes:Msg ("(debug) received GroupInSpecT_Update from user", guid)
+function _detalhes:LibGroupTalentsUpdated (event, guid, unit)
+	if (not self.track_specs or not guid or not unit or UnitGUID (unit) ~= guid) then
+		return
 	end
 
-	--> update spec
-	if (info.global_spec_id and info.global_spec_id ~= 0) then
-		if (not _detalhes.class_specs_coords [info.global_spec_id]) then
-			print ("Details! Spec Id Invalid:", info.global_spec_id, info.name)
-		else
-			_detalhes.cached_specs [guid] = info.global_spec_id
-		end
+	local _, class = UnitClass (unit)
+	local spec = DetailsFramework.GetSpecializationID (class, DetailsFramework.GetSpecialization (unit))
+	if (spec and self.class_specs_coords [spec]) then
+		self.cached_specs [guid] = spec
 	end
-
-	--print ("LibGroupInSpecT Received from", info.name, info.global_spec_id)
 end
-LibGroupInSpecT.RegisterCallback (_detalhes, "GroupInSpecT_Update", "LibGroupInSpecT_UpdateReceived")
+LibGroupTalents.RegisterCallback (_detalhes, "LibGroupTalents_Update", "LibGroupTalentsUpdated")
 
 
 --------------------------------------------------------------------------------------------------------------------------------------------

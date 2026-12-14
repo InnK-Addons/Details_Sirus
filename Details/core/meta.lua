@@ -41,6 +41,14 @@
 			tabela._NameIndexTable = mapa
 		end
 
+	local actor_types = {atributo_damage, atributo_heal, atributo_energy, atributo_misc}
+	local refresh_actor = {
+		_detalhes.refresh.r_atributo_damage,
+		_detalhes.refresh.r_atributo_heal,
+		_detalhes.refresh.r_atributo_energy,
+		_detalhes.refresh.r_atributo_misc,
+	}
+
 	--> reaplica as tabelas no overall
 		function _detalhes:RestauraOverallMetaTables()
 
@@ -69,19 +77,7 @@
 						esta_classe.displayName = nome
 					end
 
-					if (class_type == class_type_dano) then
-						_detalhes.refresh:r_atributo_damage (esta_classe)
-
-					elseif (class_type == class_type_cura) then
-						_detalhes.refresh:r_atributo_heal (esta_classe)
-
-					elseif (class_type == class_type_e_energy) then
-						_detalhes.refresh:r_atributo_energy (esta_classe)
-
-					elseif (class_type == class_type_misc) then
-						_detalhes.refresh:r_atributo_misc (esta_classe)
-
-					end
+					refresh_actor [class_type] (_detalhes.refresh, esta_classe)
 
 				end
 			end
@@ -175,7 +171,10 @@
 						--> tabela com os 4 tabelas de jogadores
 						local todos_atributos = {combate [class_type_dano]._ActorTable, combate [class_type_cura]._ActorTable, combate [class_type_e_energy]._ActorTable, combate [class_type_misc]._ActorTable}
 
+						local rebuild = combate.overall_added and not overall_saved
 						for class_type, atributo in _ipairs (todos_atributos) do
+							local target = rebuild and actor_types [class_type] or _detalhes.refresh
+							local restore = rebuild and target.r_connect_shadow or refresh_actor [class_type]
 							for _, esta_classe in _ipairs (atributo) do
 
 								local nome = esta_classe.nome
@@ -186,36 +185,7 @@
 									esta_classe.displayName = nome
 								end
 
-								local shadow
-
-								if (class_type == class_type_dano) then
-									if (combate.overall_added and not overall_saved) then
-										shadow = atributo_damage:r_connect_shadow (esta_classe)
-									else
-										shadow = atributo_damage:r_onlyrefresh_shadow (esta_classe)
-									end
-
-								elseif (class_type == class_type_cura) then
-									if (combate.overall_added and not overall_saved) then
-										shadow = atributo_heal:r_connect_shadow (esta_classe)
-									else
-										shadow = atributo_heal:r_onlyrefresh_shadow (esta_classe)
-									end
-
-								elseif (class_type == class_type_e_energy) then
-									if (combate.overall_added and not overall_saved) then
-										shadow = atributo_energy:r_connect_shadow (esta_classe)
-									else
-										shadow = atributo_energy:r_onlyrefresh_shadow (esta_classe)
-									end
-
-								elseif (class_type == class_type_misc) then
-									if (combate.overall_added and not overall_saved) then
-										shadow = atributo_misc:r_connect_shadow (esta_classe)
-									else
-										shadow = atributo_misc:r_onlyrefresh_shadow (esta_classe)
-									end
-								end
+								restore (target, esta_classe)
 
 							end
 						end

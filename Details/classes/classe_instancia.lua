@@ -2683,6 +2683,13 @@ local report_amount_function = function (t)
 	end
 end
 
+local function sortFrags (a, b)
+	if (a.frag == b.frag) then
+		return a.nome < b.nome
+	end
+	return a.frag > b.frag
+end
+
 local report_build_line = function (i, v1, v2)
 	return v1 .. " " .. v2
 end
@@ -2761,9 +2768,9 @@ function _detalhes:monta_relatorio (este_relatorio, custom)
 				local frags = self.showing.frags
 				local reportarFrags = {}
 				for name, amount in _pairs (frags) do
-					--> string para imprimir direto sem calculos
-					reportarFrags [#reportarFrags+1] = {frag = tostring (amount), nome = name}
+					reportarFrags [#reportarFrags+1] = {frag = amount, nome = name}
 				end
+				table.sort (reportarFrags, sortFrags)
 				container = reportarFrags
 				container_amount = #reportarFrags
 				keyName = "frag"
@@ -2825,66 +2832,33 @@ function _detalhes:monta_relatorio (este_relatorio, custom)
 			end
 		end
 
-		amt = math.min (amt, container_amount or 0)
+		container_amount = container and math.min (container_amount or 0, #container) or 0
+		amt = math.min (amt, container_amount)
 		local raw_data_to_report = {}
-
-		for i = 1, container_amount do
+		for line = 1, amt do
+			local i = is_reverse and (container_amount - line + 1) or line
 			local actor = container [i]
-
-			if (actor) then
-
-				-- get the total
-				local amount, is_string
-				if (type (actor [keyName]) == "number") then
-					amount = _math_floor (actor [keyName])
-				else
-					amount = actor [keyName]
-					is_string = true
-				end
-
-				-- get the name
-				local name = actor [name_member] or ""
-
-				if (not is_string) then
-					-- get the percent
-					local percent
-					if (self.atributo == 2 and self.sub_atributo == 3) then --overheal
-						percent = _cstr ("%.1f", actor.totalover / (actor.totalover + actor.total) * 100)
-					elseif (not is_string) then
-						percent = _cstr ("%.1f", amount / total * 100)
-					end
-
-					-- get the dps
-					local dps = false
-					if (keyNameSec) then
-						dps = actor [keyNameSec]
-					end
-
-					raw_data_to_report [#raw_data_to_report+1] = {{name, i}, {amount, dps, percent, false}}
-				else
-					raw_data_to_report [#raw_data_to_report+1] = {{name, i}, {amount, false, false, true}}
-				end
-
-			else
+			if (not actor) then
 				break
 			end
-		end
 
-		if (is_reverse) then
-			local t = {}
-			for i = #raw_data_to_report, 1, -1 do
-				t[#t+1] = raw_data_to_report [i]
-				if (#t >= amt) then
-					break
+			local amount = actor [keyName]
+			local name = actor [name_member] or ""
+			if (keyName == "frag" or type (amount) ~= "number") then
+				raw_data_to_report [line] = {{name, i}, {tostring (amount or ""), false, false, true}}
+			else
+				amount = _math_floor (amount)
+				local numerator, denominator = amount, total
+				if (self.atributo == 2 and self.sub_atributo == 3) then
+					numerator = actor.totalover
+					denominator = actor.totalover + actor.total
 				end
+				local percent = _cstr ("%.1f", denominator and denominator > 0 and numerator / denominator * 100 or 0)
+				local dps = keyNameSec and actor [keyNameSec] or false
+				raw_data_to_report [line] = {{name, i}, {amount, dps, percent, false}}
 			end
-			_detalhes:FormatReportLines (report_lines, t, report_name_function, report_amount_function, report_build_line)
-		else
-			for i = #raw_data_to_report, amt+1, -1 do
-				tremove (raw_data_to_report, i)
-			end
-			_detalhes:FormatReportLines (report_lines, raw_data_to_report, report_name_function, report_amount_function, report_build_line)
 		end
+		_detalhes:FormatReportLines (report_lines, raw_data_to_report, report_name_function, report_amount_function, report_build_line)
 
 	else
 

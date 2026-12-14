@@ -3,6 +3,12 @@ if not L then return end
 
 L["ABILITY_ID"] = "id способности"
 L["STRING_ABSORBED"] = "Поглощено"
+L["ABSORB_KNOWN"] = "щит"
+L["ABSORB_SUPPRESSED"] = "механика боя без зачёта лечения"
+L["ABSORB_UNKNOWN"] = "вне таблицы"
+L["ABSORB_CHECK"] = "%d %s — %s, маска школ %d"
+L["ABSORB_SUMMARY"] = "Поглощения без источника за сеанс — %d, сумма — %.0f ед. Сбор примеров — %s"
+L["ABSORB_SAMPLE"] = "Удар %d, школа %d, поглощено %d. ID аур рядом по времени (только подсказки) — %s"
 L["STRING_ACTORFRAME_NOTHING"] = "к сожалению, нет данных для отчета :("
 L["STRING_ACTORFRAME_REPORTAT"] = "на"
 L["STRING_ACTORFRAME_REPORTOF"] = "от"

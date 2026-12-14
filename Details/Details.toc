@@ -6,13 +6,10 @@
 ## Version: 1.064
 ## SavedVariables: _detalhes_global
 ## SavedVariablesPerCharacter: _detalhes_database
-## OptionalDeps: Ace3, LibSharedMedia-3.0, LibWindow-1.1, LibDBIcon-1.0, NickTag-1.0, LibDataBroker-1.1, LibGroupInSpecT-1.1, LibCompress, LibGraph-2.0, !InnK-Libs
+## RequiredDeps: !InnK-Libs
 
 compat.lua
-
-#@no-lib-strip@
 Libs\libs.xml
-#@end-no-lib-strip@
 
 locales\Details-enUS.lua
 locales\Details-ruRU.lua
@@ -26,6 +23,7 @@ functions\hooks.lua
 functions\skins.lua
 functions\boss.lua
 functions\spells.lua
+functions\absorbs.lua
 functions\events.lua
 functions\classes.lua
 functions\link.lua
@@ -83,6 +81,7 @@ core\windows.lua
 core\meta.lua
 core\network.lua
 
+core\absorbs.lua
 core\parser.lua
 
 functions\loaddata.lua

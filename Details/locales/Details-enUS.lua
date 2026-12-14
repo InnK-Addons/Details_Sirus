@@ -5,6 +5,12 @@ if not L then return end
 
 L["ABILITY_ID"] = "ability id"
 L["STRING_ABSORBED"] = "Absorbed"
+L["ABSORB_KNOWN"] = "shield"
+L["ABSORB_SUPPRESSED"] = "encounter effect, no healing credit"
+L["ABSORB_UNKNOWN"] = "unlisted"
+L["ABSORB_CHECK"] = "%d %s - %s, school mask %d"
+L["ABSORB_SUMMARY"] = "Unassigned absorbs this session %d, amount %.0f. Trace %s"
+L["ABSORB_SAMPLE"] = "Hit %d, school %d, absorbed %d. Nearby aura IDs (hints only) - %s"
 L["STRING_ACTORFRAME_NOTHING"] = "oops, there is no data to report :("
 L["STRING_ACTORFRAME_REPORTAT"] = "at"
 L["STRING_ACTORFRAME_REPORTOF"] = "of"

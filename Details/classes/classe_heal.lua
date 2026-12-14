@@ -12,7 +12,7 @@ local _table_insert = table.insert
 local _math_min = math.min
 --api locals
 local GetSpellInfo = GetSpellInfo
-local _GetSpellInfo = _detalhes.getspellinfo
+local _GetSpellInfo = _detalhes.GetSpellDisplayInfo
 local _IsInRaid = IsInRaid
 local _IsInGroup = IsInGroup
 
@@ -459,7 +459,6 @@ function atributo_heal:AtualizaBarra (instancia, barras_container, qual_barra, l
 	local esta_barra = barras_container [qual_barra] --> pega a refer�ncia da barra na janela
 
 	if (not esta_barra) then
-		print ("DEBUG: problema com <instancia.esta_barra> "..qual_barra.." "..lugar)
 		return
 	end
 
@@ -760,7 +759,6 @@ function atributo_heal:ToolTip_HealingDone (instancia, numero, barra, keydown)
 	end
 
 	local ActorHealingTable = {}
-	local ActorHealingTargets = {}
 	local ActorSkillsContainer = self.spells._ActorTable
 
 	local actor_key, skill_key = "total", "total"
@@ -770,76 +768,30 @@ function atributo_heal:ToolTip_HealingDone (instancia, numero, barra, keydown)
 		actor_key, skill_key = "totalabsorb", "totalabsorb"
 	end
 
-	local meu_tempo
-	if (_detalhes.time_type == 1 or not self.grupo) then
-		meu_tempo = self:Tempo()
-	elseif (_detalhes.time_type == 2) then
-		meu_tempo = instancia.showing:GetCombatTime()
-	end
+	local duration = instancia.sub_atributo == 2 and info.GetActorTime (self, instancia)
+	local ActorTotal = self [actor_key] or 0
 
-	local ActorTotal = self [actor_key]
-
-	--add actor spells
-	local spell_cache = {}
-	for _spellid, _skill in _pairs (ActorSkillsContainer) do
-		local cached = spell_cache[_spellid]
-		if not cached then
-			local _nome, _, _icone = _GetSpellInfo (_spellid)
-			cached = {name = _nome, icon = _icone}
-			spell_cache[_spellid] = cached
-		end
-		if (_skill [skill_key] > 0 or _skill.anti_heal) then
-			_table_insert (ActorHealingTable, {
-				_spellid,
-				_skill [skill_key],
-				_skill [skill_key]/ActorTotal*100,
-				{cached.name, nil, cached.icon},
-				_skill [skill_key]/meu_tempo,
-				_skill.total,
-				false,
-				_skill.anti_heal,
-			})
+	for id, spell in _pairs (ActorSkillsContainer) do
+		local amount = spell [skill_key] or 0
+		if (amount > 0 or spell.anti_heal) then
+			ActorHealingTable [#ActorHealingTable+1] = {id, amount, spell}
 		end
 	end
 
-	--add actor pets
-	for petIndex, petName in _ipairs (self:Pets()) do
+	for _, petName in _ipairs (self:Pets()) do
 		local petActor = instancia.showing[class_type]:PegarCombatente (nil, petName)
 		if (petActor) then
-			for _spellid, _skill in _pairs (petActor:GetActorSpells()) do
-				if (_skill [skill_key] > 0) then
-					local cached = spell_cache[_spellid]
-					if not cached then
-						local _nome, _, _icone = _GetSpellInfo (_spellid)
-						cached = {name = _nome, icon = _icone}
-						spell_cache[_spellid] = cached
-					end
-					local SkillName, SkillIcon = cached.name, cached.icon
-					local petName = petName:gsub ((" <.*"), "")
-					ActorHealingTable [#ActorHealingTable+1] = {
-						_spellid,
-						_skill [skill_key],
-						_skill [skill_key]/ActorTotal*100,
-						{SkillName, nil, SkillIcon},
-						_skill [skill_key]/meu_tempo,
-						_skill.total,
-						petName
-					}
+			local label = petName:gsub (" <.*", "")
+			for id, spell in _pairs (petActor:GetActorSpells()) do
+				local amount = spell [skill_key] or 0
+				if (amount > 0) then
+					ActorHealingTable [#ActorHealingTable+1] = {id, amount, spell, label}
 				end
 			end
 		end
 	end
 
 	_table_sort (ActorHealingTable, _detalhes.Sort2)
-
-	--> TOP Curados
-	ActorSkillsContainer = self.targets
-	for target_name, amount in _pairs (ActorSkillsContainer) do
-		if (amount > 0) then
-			_table_insert (ActorHealingTargets, {target_name, amount, amount / ActorTotal * 100})
-		end
-	end
-	_table_sort (ActorHealingTargets, _detalhes.Sort2)
 
 	--> Mostra as habilidades no tooltip
 	_detalhes:AddTooltipSpellHeaderText (Loc ["STRING_SPELLS"], headerColor, #ActorHealingTable, [[Interface\RAIDFRAME\Raid-Icon-Rez]], 0.109375, 0.890625, 0.0625, 0.90625)
@@ -869,55 +821,34 @@ function atributo_heal:ToolTip_HealingDone (instancia, numero, barra, keydown)
 	local topAbility = ActorHealingTable [1] and ActorHealingTable [1][2] or 0
 
 	for i = 1, _math_min (tooltip_max_abilities, #ActorHealingTable) do
-		if (ActorHealingTable[i][2] < 1) then
-			local antiHeal = ActorHealingTable[i][8]
-			if (not antiHeal) then
-				break
-			end
+		local row = ActorHealingTable[i]
+		local amount, spell, petName = row[2], row[3], row[4]
+		if (amount < 1 and not spell.anti_heal) then
+			break
 		end
 
-		local spellName = ActorHealingTable[i][4][1]
-
-		local petName = ActorHealingTable[i][7]
+		local spellName, _, icon = _GetSpellInfo (row[1])
 		if (petName) then
 			spellName = spellName .. " (|cFFCCBBBB" .. petName .. "|r)"
 		end
-
-		if (instancia.sub_atributo == 2) then --> hps
-
-			local formatedTotal = FormatTooltipNumber (_,  _math_floor (ActorHealingTable[i][5]))
-			local antiHeal = ActorHealingTable[i][8]
-			if (antiHeal) then
-				formatedTotal = _cstr ("%s [|cFFFF5500%s %s|r] ", formatedTotal, FormatTooltipNumber (_, _math_floor (antiHeal)), Loc ["STRING_DAMAGE"])
-			end
-
-			GameCooltip:AddLine (spellName , _cstr ("%s (%.1f%%)", formatedTotal, ActorHealingTable[i][3]))
-
-		elseif (instancia.sub_atributo == 3) then --> overheal
-			local overheal = ActorHealingTable[i][2]
-			local total = ActorHealingTable[i][6]
-			local formatedTotal = FormatTooltipNumber (_,  _math_floor (ActorHealingTable[i][2]))
-
-			local antiHeal = ActorHealingTable[i][8]
-			if (antiHeal) then
-				formatedTotal = _cstr ("%s [|cFFFF5500%s %s|r] ", formatedTotal, FormatTooltipNumber (_, _math_floor (antiHeal)), Loc ["STRING_DAMAGE"])
-			end
-
-			GameCooltip:AddLine (_cstr ("%s (|cFFFF3333%d%%|r)", spellName, _math_floor ( (overheal / (overheal+total)) *100)), _cstr ("%s (%.1f%%)", formatedTotal, ActorHealingTable[i][3]))
-
-		else
-			local formatedTotal = FormatTooltipNumber (_, ActorHealingTable[i][2])
-			local antiHeal = ActorHealingTable[i][8]
-			if (antiHeal) then
-				formatedTotal = _cstr ("%s [|cFFFF5500%s %s|r] ", formatedTotal, FormatTooltipNumber (_, _math_floor (antiHeal)), Loc ["STRING_DAMAGE"])
-			end
-			GameCooltip:AddLine (spellName , _cstr ("%s (%.1f%%)", formatedTotal, ActorHealingTable[i][3]))
-
+		local shown = amount
+		if (instancia.sub_atributo == 2) then
+			shown = duration and duration > 0 and _math_floor (amount / duration) or 0
+		elseif (instancia.sub_atributo == 3) then
+			shown = _math_floor (amount)
+			local total = amount + (spell.total or 0)
+			local ratio = _math_floor (info.Percent (amount, total))
+			spellName = _cstr ("%s (|cFFFF3333%d%%|r)", spellName, ratio)
 		end
 
-		GameCooltip:AddIcon (ActorHealingTable[i][4][3], nil, nil, icon_size.W, icon_size.H, icon_border.L, icon_border.R, icon_border.T, icon_border.B)
-
-		_detalhes:AddTooltipBackgroundStatusbar (false, ActorHealingTable[i][2] / topAbility * 100)
+		local formatted = FormatTooltipNumber (_, shown)
+		if (spell.anti_heal) then
+			formatted = _cstr ("%s [|cFFFF5500%s %s|r] ", formatted, FormatTooltipNumber (_, _math_floor (spell.anti_heal)), Loc ["STRING_DAMAGE"])
+		end
+		local percent = info.Percent (amount, ActorTotal)
+		GameCooltip:AddLine (spellName, _cstr ("%s (%.1f%%)", formatted, percent))
+		GameCooltip:AddIcon (icon, nil, nil, icon_size.W, icon_size.H, icon_border.L, icon_border.R, icon_border.T, icon_border.B)
+		_detalhes:AddTooltipBackgroundStatusbar (false, info.Percent (amount, topAbility))
 	end
 
 	if (instancia.sub_atributo == 6) then
@@ -928,10 +859,16 @@ function atributo_heal:ToolTip_HealingDone (instancia, numero, barra, keydown)
 		GameCooltip:ShowCooltip()
 	end
 
-	local container = instancia.showing [2]
-	local topTarget = ActorHealingTargets [1] and ActorHealingTargets [1][2] or 0
-
-	if (instancia.sub_atributo == 1) then -- 1 or 2 -> healing done or hps
+	if (instancia.sub_atributo == 1) then
+		local container = instancia.showing [2]
+		local ActorHealingTargets = {}
+		for target_name, amount in _pairs (self.targets) do
+			if (amount > 0) then
+				ActorHealingTargets [#ActorHealingTargets+1] = {target_name, amount, info.Percent (amount, ActorTotal)}
+			end
+		end
+		_table_sort (ActorHealingTargets, _detalhes.Sort2)
+		local topTarget = ActorHealingTargets [1] and ActorHealingTargets [1][2] or 0
 
 		_detalhes:AddTooltipSpellHeaderText (Loc ["STRING_TARGETS"], headerColor, #ActorHealingTargets, [[Interface\TUTORIALFRAME\UI-TutorialFrame-LevelUp]], 0.10546875, 0.89453125, 0.05859375, 0.6796875)
 
@@ -1004,7 +941,7 @@ function atributo_heal:ToolTip_HealingDone (instancia, numero, barra, keydown)
 					if (instancia.sub_atributo == 3) then
 						totais [#totais+1] = {nome, my_self.totalover, my_self.total_without_pet}
 					else
-						totais [#totais+1] = {nome, my_self.total_without_pet, my_self.total_without_pet / meu_tempo}
+						totais [#totais+1] = {nome, my_self.total_without_pet, meu_tempo > 0 and my_self.total_without_pet / meu_tempo or 0}
 					end
 
 				end
@@ -1070,30 +1007,7 @@ function atributo_heal:ToolTip_HealingDone (instancia, numero, barra, keydown)
 					--GameCooltip:AddIcon ([[Interface\AddOns\Details\images\key_shift]], 1, 2, _detalhes.tooltip_key_size_width, _detalhes.tooltip_key_size_height, 0, 1, 0, 0.640625, _detalhes.tooltip_key_overlay1)
 					_detalhes:AddTooltipHeaderStatusbar (r, g, b, barAlha)
 
-					local playerPhases = {}
-					local totalDamage = 0
-
-					for phase, playersTable in _pairs (phasesInfo.heal) do --each phase
-
-						local allPlayers = {} --all players for this phase
-						for playerName, amount in _pairs (playersTable) do
-							allPlayers[#allPlayers+1] = {playerName, amount}
-							totalDamage = totalDamage + amount
-						end
-						_table_sort (allPlayers, function(a, b) return a[2] > b[2] end)
-
-						local myRank = 0
-						for i = 1, #allPlayers do
-							if (allPlayers [i] [1] == self.nome) then
-								myRank = i
-								break
-							end
-						end
-
-						playerPhases[#playerPhases+1] = {phase, playersTable [self.nome] or 0, myRank, (playersTable [self.nome] or 0) / totalDamage * 100}
-					end
-
-					_table_sort (playerPhases, function(a, b) return a[1] < b[1] end)
+					local playerPhases = _detalhes:GetActorPhaseStats (phasesInfo.heal, self.nome)
 
 					for i = 1, #playerPhases do
 						--[1] Phase Number [2] Amount Done [3] Rank [4] Percent
@@ -1140,7 +1054,7 @@ function atributo_heal:MontaInfoHealTaken()
 			local alvos = este_curandeiro.targets
 			local este_alvo = alvos [self.nome]
 			if (este_alvo) then
-				meus_curandeiros [#meus_curandeiros+1] = {nome, este_alvo, este_alvo/healing_taken*100, este_curandeiro.classe}
+				meus_curandeiros [#meus_curandeiros+1] = {nome, este_alvo, info.Percent (este_alvo, healing_taken), este_curandeiro.classe}
 			end
 		end
 	end
@@ -1164,7 +1078,6 @@ function atributo_heal:MontaInfoHealTaken()
 			barra = gump:CriaNovaBarraInfo1 (instancia, index)
 		end
 
-		self:FocusLock (barra, tabela[1])
 
 		--hes:UpdadeInfoBar (row, index, spellid, name, value, max, percent, icon, detalhes)
 
@@ -1188,15 +1101,9 @@ function atributo_heal:MontaInfoOverHealing()
 	local minhas_curas = {}
 	local barras = info.barras1
 
-	local spell_cache = {}
-	for spellid, tabela in _pairs (tabela) do
-		local cached = spell_cache[spellid]
-		if not cached then
-			local _nome, _, _icone = _GetSpellInfo (spellid)
-			cached = {name = _nome, icon = _icone}
-			spell_cache[spellid] = cached
-		end
-		_table_insert (minhas_curas, {spellid, tabela.overheal, tabela.overheal/total*100, cached.name, cached.icon})
+	for spellid, spell in _pairs (tabela) do
+		local name, _, icon = info.GetSpellInfo (spellid)
+		minhas_curas [#minhas_curas+1] = {spellid, spell.overheal, info.Percent (spell.overheal, total), name, icon}
 	end
 
 	--> add pets
@@ -1206,14 +1113,10 @@ function atributo_heal:MontaInfoOverHealing()
 		local PetActor = instancia.showing (class_type, PetName)
 		if (PetActor) then
 			local PetSkillsContainer = PetActor.spells._ActorTable
-			for _spellid, _skill in _pairs (PetSkillsContainer) do --> da foreach em cada spellid do container
-				local cached = spell_cache[_spellid]
-				if not cached then
-					local _nome, _, _icone = _GetSpellInfo (_spellid)
-					cached = {name = _nome, icon = _icone}
-					spell_cache[_spellid] = cached
-				end
-				_table_insert (minhas_curas, {_spellid, _skill.overheal, _skill.overheal/total*100, cached.name .. " (|c" .. class_color .. PetName:gsub ((" <.*"), "") .. "|r)", cached.icon, PetActor})
+			local suffix = " (|c" .. class_color .. PetName:gsub (" <.*", "") .. "|r)"
+			for spellid, spell in _pairs (PetSkillsContainer) do
+				local name, _, icon = info.GetSpellInfo (spellid)
+				minhas_curas [#minhas_curas+1] = {spellid, spell.overheal, info.Percent (spell.overheal, total), name .. suffix, icon, PetActor}
 			end
 		end
 	end
@@ -1235,12 +1138,11 @@ function atributo_heal:MontaInfoOverHealing()
 			barra.on_focus = false
 		end
 
-		self:FocusLock (barra, tabela[1])
 
 		if (index == 1) then
 			barra.textura:SetValue (100)
 		else
-			barra.textura:SetValue (tabela[2]/max_*100) --> muito mais rapido...
+			barra.textura:SetValue (info.Percent (tabela[2], max_)) --> muito mais rapido...
 		end
 
 		barra.texto_esquerdo:SetText (index..instancia.divisores.colocacao..tabela[4]) --seta o texto da esqueda
@@ -1255,9 +1157,7 @@ function atributo_heal:MontaInfoOverHealing()
 		barra.show = tabela[1]
 		barra:Show()
 
-		if (self.detalhes and self.detalhes == barra.show) then
-			self:MontaDetalhes (self.detalhes, barra)
-		end
+		self:FocusLock (barra, barra.show)
 	end
 
 	--> TOP OVERHEALED
@@ -1270,7 +1170,7 @@ function atributo_heal:MontaInfoOverHealing()
 		if (actor_object) then
 			classe = actor_object.classe
 		end
-		_table_insert (jogadores_overhealed, {target_name, amount, amount/total*100, classe})
+		_table_insert (jogadores_overhealed, {target_name, amount, info.Percent (amount, total), classe})
 	end
 	_table_sort (jogadores_overhealed, _detalhes.Sort2)
 
@@ -1291,11 +1191,11 @@ function atributo_heal:MontaInfoOverHealing()
 		if (index == 1) then
 			barra.textura:SetValue (100)
 		else
-			barra.textura:SetValue (tabela[2]/max_inimigos*100)
+			barra.textura:SetValue (info.Percent (tabela[2], max_inimigos))
 		end
 
 		barra.texto_esquerdo:SetText (index..instancia.divisores.colocacao..tabela[1]) --seta o texto da esqueda
-		barra.texto_direita:SetText (_cstr ("%s %s%.1f%s", _detalhes:comma_value (tabela[2]), instancia.divisores.abre, tabela[3], instancia.divisores.fecha))
+		barra.texto_direita:SetText (_cstr ("%s %s%.1f%%%s", _detalhes:comma_value (tabela[2]), instancia.divisores.abre, tabela[3], instancia.divisores.fecha))
 		barra.texto_esquerdo:SetWidth (barra:GetWidth() - barra.texto_direita:GetStringWidth() - 30)
 
 		-- icon
@@ -1307,10 +1207,7 @@ function atributo_heal:MontaInfoOverHealing()
 		end
 		barra.icone:SetTexCoord (_unpack (texCoords))
 
-		barra.minha_tabela = self
-		barra.nome_inimigo = tabela [1]
-
-		barra:Show()
+		info.UpdateTargetBar (barra, self, tabela[1])
 	end
 end
 
@@ -1325,30 +1222,11 @@ function atributo_heal:MontaInfoHealingDone()
 	local barras = info.barras1
 
 	--get time type
-	local meu_tempo
-	if (_detalhes.time_type == 1 or not self.grupo) then
-		meu_tempo = self:Tempo()
-	elseif (_detalhes.time_type == 2) then
-		meu_tempo = info.instancia.showing:GetCombatTime()
-	end
+	local meu_tempo = info.sub_atributo == 2 and info.GetActorTime (self, instancia)
 
-	local spell_cache = {}
-	for spellid, tabela in _pairs (tabela) do
-		local cached = spell_cache[spellid]
-		if not cached then
-			local _nome, _, _icone = _GetSpellInfo (spellid)
-			cached = {name = _nome, icon = _icone}
-			spell_cache[spellid] = cached
-		end
-		_table_insert (minhas_curas, {
-			spellid,
-			tabela.total,
-			tabela.total/total*100,
-			cached.name,
-			cached.icon,
-			false, --not a pet
-			tabela.anti_heal,
-		})
+	for spellid, spell in _pairs (tabela) do
+		local name, _, icon = info.GetSpellInfo (spellid)
+		minhas_curas [#minhas_curas+1] = {spellid, spell.total, info.Percent (spell.total, total), name, icon, false, spell.anti_heal}
 	end
 
 	info:SetStatusbarText()
@@ -1361,21 +1239,10 @@ function atributo_heal:MontaInfoHealingDone()
 		local PetActor = instancia.showing (class_type, PetName)
 		if (PetActor) then
 			local PetSkillsContainer = PetActor.spells._ActorTable
-			for _spellid, _skill in _pairs (PetSkillsContainer) do --> da foreach em cada spellid do container
-				local cached = spell_cache[_spellid]
-				if not cached then
-					local _nome, _, _icone = _GetSpellInfo (_spellid)
-					cached = {name = _nome, icon = _icone}
-					spell_cache[_spellid] = cached
-				end
-				_table_insert (minhas_curas, {
-					_spellid,
-					_skill.total,
-					_skill.total/total*100,
-					cached.name .. " (|c" .. class_color .. PetName:gsub ((" <.*"), "") .. "|r)",
-					cached.icon,
-					PetActor
-				})
+			local suffix = " (|c" .. class_color .. PetName:gsub (" <.*", "") .. "|r)"
+			for spellid, spell in _pairs (PetSkillsContainer) do
+				local name, _, icon = info.GetSpellInfo (spellid)
+				minhas_curas [#minhas_curas+1] = {spellid, spell.total, info.Percent (spell.total, total), name .. suffix, icon, PetActor, spell.anti_heal}
 			end
 		end
 	end
@@ -1386,7 +1253,6 @@ function atributo_heal:MontaInfoHealingDone()
 	gump:JI_AtualizaContainerBarras (amt)
 
 	local max_ = minhas_curas[1] and minhas_curas[1][2] or 0
-	local foundSpellDetail = false
 
 	for index, tabela in _ipairs (minhas_curas) do
 
@@ -1398,12 +1264,11 @@ function atributo_heal:MontaInfoHealingDone()
 			barra.on_focus = false
 		end
 
-		self:FocusLock (barra, tabela[1])
 
 		barra.other_actor = tabela [6]
 
 		if (info.sub_atributo == 2) then
-			local formated_value = SelectedToKFunction (_, _math_floor (tabela[2]/meu_tempo))
+			local formated_value = SelectedToKFunction (_, meu_tempo > 0 and _math_floor (tabela[2]/meu_tempo) or 0)
 			self:UpdadeInfoBar (barra, index, tabela[1], tabela[4], tabela[2], formated_value, max_, tabela[3], tabela[5])
 		else
 			local formated_value = SelectedToKFunction (_, _math_floor (tabela[2]))
@@ -1414,18 +1279,13 @@ function atributo_heal:MontaInfoHealingDone()
 		end
 
 		barra.spellid = self.nome
-
-		if (self.detalhes and self.detalhes == barra.show and not foundSpellDetail) then
-			self:MontaDetalhes (self.detalhes, barra)
-			foundSpellDetail = true
-		end
 	end
 
 	--> TOP CURADOS
 	local meus_inimigos = {}
 	tabela = self.targets
 	for target_name, amount in _pairs (tabela) do
-		_table_insert (meus_inimigos, {target_name, amount, amount / total*100})
+		_table_insert (meus_inimigos, {target_name, amount, info.Percent (amount, total)})
 	end
 	_table_sort (meus_inimigos, _detalhes.Sort2)
 
@@ -1462,119 +1322,24 @@ function atributo_heal:MontaInfoHealingDone()
 		barra.textura:SetStatusBarColor (1, 1, 1, 1)
 
 		if (info.sub_atributo == 2) then
-			barra.texto_direita:SetText (_cstr ("%s (%.1f%%)", _detalhes:comma_value (_math_floor (tabela[2]/meu_tempo)), tabela[3]))
+			barra.texto_direita:SetText (_cstr ("%s (%.1f%%)", _detalhes:comma_value (meu_tempo > 0 and _math_floor (tabela[2]/meu_tempo) or 0), tabela[3]))
 		else
 			barra.texto_direita:SetText (_cstr ("%s (%.1f%%)", SelectedToKFunction (_, tabela[2]), tabela[3]))
 		end
 
-		barra.minha_tabela = self
-		barra.nome_inimigo = tabela [1]
-
-		-- no lugar do spell id colocar o que?
-		barra.spellid = tabela[5]
-		barra:Show()
+		info.UpdateTargetBar (barra, self, tabela[1])
 	end
 
 end
 
 function atributo_heal:MontaTooltipAlvos (esta_barra, index, instancia)
-
-	local inimigo = esta_barra.nome_inimigo
-	local container = self.spells._ActorTable
-	local habilidades = {}
-	local total
-	local sub_atributo = info.instancia.sub_atributo
-
-	local targets_key = ""
-
-	if (sub_atributo == 3) then --> overheal
-		total = self.totalover
-		targets_key = "_overheal"
-	else
-		total = self.total
-	end
-
-	--> add spells
-	local spell_cache = {}
-	for spellid, tabela in _pairs (container) do
-		for target_name, amount in _pairs (tabela ["targets" .. targets_key]) do
-			if (target_name == inimigo) then
-				local cached = spell_cache[spellid]
-				if not cached then
-					local _nome, _, _icone = _GetSpellInfo (spellid)
-					cached = {name = _nome, icon = _icone}
-					spell_cache[spellid] = cached
-				end
-				habilidades [#habilidades+1] = {cached.name, amount, cached.icon}
-			end
-		end
-	end
-
-	--> add pets
-	local ActorPets = self.pets
-	for _, PetName in _ipairs (ActorPets) do
-		local PetActor = instancia.showing (class_type, PetName)
-		if (PetActor) then
-			local PetSkillsContainer = PetActor.spells._ActorTable
-			for _spellid, _skill in _pairs (PetSkillsContainer) do
-
-				for target_name, amount in _pairs (_skill ["targets" .. targets_key]) do
-					if (target_name == inimigo) then
-						local cached = spell_cache[_spellid]
-						if not cached then
-							local _nome, _, _icone = _GetSpellInfo (_spellid)
-							cached = {name = _nome, icon = _icone}
-							spell_cache[_spellid] = cached
-						end
-						habilidades [#habilidades+1] = {cached.name, amount, cached.icon}
-					end
-				end
-
-			end
-		end
-	end
-
-	_table_sort (habilidades, _detalhes.Sort2)
-
-	--get time type
-	local meu_tempo
-	if (_detalhes.time_type == 1 or not self.grupo) then
-		meu_tempo = self:Tempo()
-	elseif (_detalhes.time_type == 2) then
-		meu_tempo = info.instancia.showing:GetCombatTime()
-	end
-
-	local is_hps = info.instancia.sub_atributo == 2
-
-	if (is_hps) then
-		GameTooltip:AddLine (index..". "..inimigo)
-		GameTooltip:AddLine (Loc ["STRING_HEALING_HPS_FROM"] .. ":")
-		GameTooltip:AddLine (" ")
-	else
-		GameTooltip:AddLine (index..". "..inimigo)
-		GameTooltip:AddLine (Loc ["STRING_HEALING_FROM"] .. ":")
-		GameTooltip:AddLine (" ")
-	end
-
-	for index, tabela in _ipairs (habilidades) do
-		local nome, icone = tabela[1], tabela [3]
-		if (index < 8) then
-			if (is_hps) then
-				GameTooltip:AddDoubleLine (_cstr ("%d. |T%s:0|t %s", index, icone, nome), _cstr ("%s (%.1f%%)", _detalhes:comma_value (_math_floor (tabela[2]/meu_tempo)), tabela[2]/total*100), 1, 1, 1, 1, 1, 1)
-			else
-				GameTooltip:AddDoubleLine (_cstr ("%d. |T%s:0|t %s", index, icone, nome), _cstr ("%s (%.1f%%)", SelectedToKFunction (_, tabela[2]), tabela[2]/total*100), 1, 1, 1, 1, 1, 1)
-			end
-		else
-			if (is_hps) then
-				GameTooltip:AddDoubleLine (_cstr ("%d. %s", index, nome), _cstr ("%s (%.1f%%)", _detalhes:comma_value (_math_floor (tabela[2]/meu_tempo)), tabela[2]/total*100), .65, .65, .65, .65, .65, .65)
-			else
-				GameTooltip:AddDoubleLine (_cstr ("%d. %s", index, nome), _cstr ("%s (%.1f%%)", SelectedToKFunction (_, tabela[2]), tabela[2]/total*100), .65, .65, .65, .65, .65, .65)
-			end
-		end
-	end
-
-	return true
-
+	local hps = instancia.sub_atributo == 2
+	local overheal = instancia.sub_atributo == 3
+	local total = overheal and self.totalover or self.total
+	local spells = info.GetTargetSpells (self, esta_barra.nome_inimigo, instancia.showing, "spells", overheal and "targets_overheal" or "targets")
+	local title = hps and Loc ["STRING_HEALING_HPS_FROM"] or Loc ["STRING_HEALING_FROM"]
+	local duration = hps and info.GetActorTime (self, instancia)
+	return info.AddTargetSpellLines (spells, esta_barra, index, title, total, SelectedToKFunction, duration)
 end
 
 function atributo_heal:MontaDetalhes (spellid, barra)
@@ -1582,7 +1347,7 @@ function atributo_heal:MontaDetalhes (spellid, barra)
 	if (info.sub_atributo == 1 or info.sub_atributo == 2 or info.sub_atributo == 3) then
 		return self:MontaDetalhesHealingDone (spellid, barra)
 	elseif (info.sub_atributo == 4) then
-		atributo_heal:MontaDetalhesHealingTaken (spellid, barra)
+		return self:MontaDetalhesHealingTaken (spellid, barra)
 	end
 end
 
@@ -1611,7 +1376,7 @@ function atributo_heal:MontaDetalhesHealingTaken (nome, barra)
 
 	for spellid, tabela in _pairs (conteudo) do --> da foreach em cada spellid do container
 		if (tabela.targets [actor]) then
-			local _nome, _, _icone = _GetSpellInfo (spellid)
+			local _nome, _, _icone = info.GetSpellInfo (spellid)
 			_table_insert (minhas_magias, {spellid, tabela.targets [actor], tabela.targets [actor] / total*100, _nome, _icone})
 		end
 	end
@@ -1670,19 +1435,14 @@ function atributo_heal:MontaDetalhesHealingDone (spellid, barra)
 	end
 
 	--> icone direito superior
-	local _, _, icone = _GetSpellInfo (spellid)
+	local _, _, icone = info.GetSpellInfo (spellid)
 	info.spell_icone:SetTexture (icone)
 
 
 	local overheal = esta_magia.overheal
 	local meu_total = esta_magia.total + overheal
 
-	local meu_tempo
-	if (_detalhes.time_type == 1 or not self.grupo) then
-		meu_tempo = self:Tempo()
-	elseif (_detalhes.time_type == 2) then
-		meu_tempo = info.instancia.showing:GetCombatTime()
-	end
+	local meu_tempo = info.GetActorTime (self, info.instancia)
 
 	local total_hits = esta_magia.counter
 	local index = 1
@@ -1717,7 +1477,7 @@ function atributo_heal:MontaDetalhesHealingDone (spellid, barra)
 		local hits_string = "" .. total_hits
 		local cast_string = Loc ["STRING_CAST"] .. ": "
 
-		local misc_actor = info.instancia.showing (4, self:name())
+		local misc_actor = info.instancia.showing (4, (barra.other_actor or self):name())
 		if (misc_actor) then
 			local buff_uptime = misc_actor.buff_uptime_spells and misc_actor.buff_uptime_spells._ActorTable [spellid] and misc_actor.buff_uptime_spells._ActorTable [spellid].uptime
 			if (buff_uptime) then
@@ -1732,6 +1492,7 @@ function atributo_heal:MontaDetalhesHealingDone (spellid, barra)
 					for casted_spellid, amount in _pairs (misc_actor.spell_cast) do
 						if (GetSpellInfo (casted_spellid) == spellname) then
 							spell_cast = amount .. " (|cFFFFFF00?|r)"
+							break
 						end
 					end
 				end
@@ -1804,7 +1565,7 @@ function atributo_heal:MontaDetalhesHealingDone (spellid, barra)
 
 	--> anti heal
 		if (esta_magia.anti_heal and esta_magia.anti_heal > 0) then
-			local porcentagem_anti_heal = esta_magia.anti_heal / meu_total * 100
+			local porcentagem_anti_heal = info.Percent (esta_magia.anti_heal, meu_total)
 			data[3] = t3
 
 			anti_heal_table.p = porcentagem_anti_heal
@@ -1886,54 +1647,6 @@ end
 			end
 		end
 
-	--> restaura e liga o ator com a sua shadow durante a inicializa��o
-		function atributo_heal:r_onlyrefresh_shadow (actor)
-
-			--> criar uma shadow desse ator se ainda n�o tiver uma
-				local overall_cura = _detalhes.tabela_overall [2]
-				local shadow = overall_cura:GetShadowOf (actor, true)
-
-			--> restaura a meta e indexes ao ator
-				_detalhes.refresh:r_atributo_heal (actor, shadow)
-
-			--> copia o container de alvos (captura de dados)
-				for target_name, amount in _pairs (actor.targets) do
-					shadow.targets [target_name] = 0
-				end
-				for target_name, amount in _pairs (actor.targets_overheal) do
-					shadow.targets_overheal [target_name] = 0
-				end
-				for target_name, amount in _pairs (actor.targets_absorbs) do
-					shadow.targets_absorbs [target_name] = 0
-				end
-
-			--> copia o container de habilidades (captura de dados)
-				for spellid, habilidade in _pairs (actor.spells._ActorTable) do
-					--> cria e soma o valor
-					local habilidade_shadow = shadow.spells:PegaHabilidade (spellid, true, nil, true)
-					--> refresh e soma os valores dos alvos
-
-					for target_name, amount in _pairs (habilidade.targets) do
-						if (not habilidade_shadow.targets [target_name]) then
-							habilidade_shadow.targets [target_name] = 0
-						end
-					end
-					for target_name, amount in _pairs (habilidade.targets_overheal) do
-						if (not habilidade_shadow.targets_overheal [target_name]) then
-							habilidade_shadow.targets_overheal [target_name] = 0
-						end
-					end
-					for target_name, amount in _pairs (habilidade.targets_absorbs) do
-						if (not habilidade_shadow.targets_absorbs [target_name]) then
-							habilidade_shadow.targets_absorbs [target_name] = 0
-						end
-					end
-
-				end
-
-			return shadow
-		end
-
 		function atributo_heal:r_connect_shadow (actor, no_refresh, combat_object)
 
 			local host_combat = combat_object or _detalhes.tabela_overall
@@ -1976,9 +1689,11 @@ end
 				shadow.healing_taken = shadow.healing_taken + actor.healing_taken
 
 			--> total no combate overall (captura de dados)
-				host_combat.totals[2] = host_combat.totals[2] + actor.total
-				if (actor.grupo) then
-					host_combat.totals_grupo[2] = host_combat.totals_grupo[2] + actor.total
+				if (not actor.owner and not actor.ownerName) then
+					host_combat.totals[2] = host_combat.totals[2] + actor.total
+					if (actor.grupo) then
+						host_combat.totals_grupo[2] = host_combat.totals_grupo[2] + actor.total
+					end
 				end
 
 			--> copia o healing_from  (captura de dados)
@@ -2011,6 +1726,7 @@ end
 				for spellid, habilidade in _pairs (actor.spells._ActorTable) do
 					--> cria e soma o valor
 					local habilidade_shadow = shadow.spells:PegaHabilidade (spellid, true, nil, true)
+					habilidade_shadow.is_shield = habilidade_shadow.is_shield or habilidade.is_shield
 
 					--> refresh e soma os valores dos alvos
 					for target_name, amount in _pairs (habilidade.targets) do

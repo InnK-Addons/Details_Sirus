@@ -27,7 +27,7 @@
 	local _IsInGroup = IsInGroup --api local
 
 	local GetSpellInfo = GetSpellInfo --api local
-	local _GetSpellInfo = _detalhes.getspellinfo --details api
+	local _GetSpellInfo = _detalhes.GetSpellDisplayInfo
 	local _string_replace = _detalhes.string.replace --details api
 
 
@@ -276,19 +276,19 @@
 			end
 
 --[[exported]]	function _detalhes:GetSpellLink (spellid)
-				if (_type (spellid) ~= "number") then
+				if (_type (spellid) == "string" and spellid ~= "") then
 					return spellid
 				end
-				if (spellid == 1) then --melee
-					return GetSpellLink (6603)
-				elseif (spellid == 2) then --autoshot
-					return GetSpellLink (75)
-				elseif (spellid > 10) then
-					return GetSpellLink (spellid)
-				else
-					local spellname = _GetSpellInfo (spellid)
-					return spellname
+				if (_type (spellid) == "number") then
+					local id = spellid == 1 and 6603 or spellid == 2 and 75 or spellid
+					if (id > 10) then
+						local link = GetSpellLink (id)
+						if (link and link ~= "") then
+							return link
+						end
+					end
 				end
+				return (_GetSpellInfo (spellid))
 			end
 
 --[[exported]]	function _detalhes:GameTooltipSetSpellByID (spellid)
@@ -587,7 +587,6 @@
 		local esta_barra = instancia.barras [qual_barra] --> pega a refer�ncia da barra na janela
 
 		if (not esta_barra) then
-			print ("DEBUG: problema com <instancia.esta_barra> "..qual_barra .. " " .. colocacao)
 			return
 		end
 
@@ -761,7 +760,6 @@
 		local esta_barra = instancia.barras [qual_barra] --> pega a refer�ncia da barra na janela
 
 		if (not esta_barra) then
-			print ("DEBUG: problema com <instancia.esta_barra> "..qual_barra.." "..lugar)
 			return
 		end
 
@@ -1163,7 +1161,6 @@
 		local esta_barra = instancia.barras [qual_barra]
 
 		if (not esta_barra) then
-			print ("DEBUG: problema com <instancia.esta_barra> "..qual_barra.." "..lugar)
 			return
 		end
 
@@ -1922,7 +1919,6 @@ function atributo_damage:AtualizaBarra (instancia, barras_container, qual_barra,
 	local esta_barra = barras_container [qual_barra] --> pega a refer�ncia da barra na janela
 
 	if (not esta_barra) then
-		print ("DEBUG: problema com <instancia.esta_barra> "..qual_barra.." "..lugar)
 		return
 	end
 
@@ -2414,6 +2410,28 @@ local barAlha = .6
 ---------> DAMAGE DONE & DPS
 
 
+local function sortPhases (a, b)
+	return a[1] < b[1]
+end
+
+function _detalhes:GetActorPhaseStats (phases, name)
+	local rows = {}
+	for phase, players in _pairs (phases) do
+		local amount = players [name]
+		local total, rank = 0, amount and 1 or 0
+		for other, value in _pairs (players) do
+			total = total + value
+			if (amount and (value > amount or (value == amount and other < name))) then
+				rank = rank + 1
+			end
+		end
+		amount = amount or 0
+		rows [#rows+1] = {phase, amount, rank, info.Percent (amount, total)}
+	end
+	_table_sort (rows, sortPhases)
+	return rows
+end
+
 function atributo_damage:ToolTip_DamageDone (instancia, numero, barra, keydown)
 
 	local owner = self.owner
@@ -2435,47 +2453,27 @@ function atributo_damage:ToolTip_DamageDone (instancia, numero, barra, keydown)
 
 			--get variables
 			local ActorDamage = self.total
-			local ActorDamageWithPet = self.total
-			if (ActorDamage == 0) then
-				ActorDamage = 0.00000001
-			end
+			local showDamage = instancia.sub_atributo == 1 or instancia.sub_atributo == 6
+			local duration = not showDamage and info.GetActorTime (self, instancia)
 			local ActorSkillsContainer = self.spells._ActorTable
 			local ActorSkillsSortTable = {}
 
-			--get time type
-			local meu_tempo
-			if (_detalhes.time_type == 1 or not self.grupo) then
-				meu_tempo = self:Tempo()
-			elseif (_detalhes.time_type == 2) then
-				meu_tempo = instancia.showing:GetCombatTime()
-			end
-
 			--add actor spells
 			for _spellid, _skill in _pairs (ActorSkillsContainer) do
-				ActorSkillsSortTable [#ActorSkillsSortTable+1] = {_spellid, _skill.total, _skill.total/meu_tempo}
+				ActorSkillsSortTable [#ActorSkillsSortTable+1] = {_spellid, _skill.total}
 			end
 			--add actor pets
 			for petIndex, petName in _ipairs (self:Pets()) do
 				local petActor = instancia.showing[class_type]:PegarCombatente (nil, petName)
 				if (petActor) then
+					local label = petName:gsub (" <.*", "")
 					for _spellid, _skill in _pairs (petActor:GetActorSpells()) do
-						ActorSkillsSortTable [#ActorSkillsSortTable+1] = {_spellid, _skill.total, _skill.total/meu_tempo, petName:gsub ((" <.*"), "")}
+						ActorSkillsSortTable [#ActorSkillsSortTable+1] = {_spellid, _skill.total, label}
 					end
 				end
 			end
 			--sort
 			_table_sort (ActorSkillsSortTable, _detalhes.Sort2)
-
-		--> TOP INIMIGOS
-			--get variables
-			local ActorTargetsSortTable = {}
-
-			--add
-			for target_name, amount in _pairs (self.targets) do
-				ActorTargetsSortTable [#ActorTargetsSortTable+1] = {target_name, amount}
-			end
-			--sort
-			_table_sort (ActorTargetsSortTable, _detalhes.Sort2)
 
 			--tooltip stuff
 			local tooltip_max_abilities = _detalhes.tooltip.tooltip_max_abilities
@@ -2504,48 +2502,38 @@ function atributo_damage:ToolTip_DamageDone (instancia, numero, barra, keydown)
 			local topAbility = ActorSkillsSortTable [1] and ActorSkillsSortTable [1][2] or 0
 
 			if (#ActorSkillsSortTable > 0) then
-				local spell_cache_tt = {}
 				for i = 1, _math_min (tooltip_max_abilities, #ActorSkillsSortTable) do
 
 					local SkillTable = ActorSkillsSortTable [i]
 
 					local spellID = SkillTable [1]
 					local totalDamage = SkillTable [2]
-					local totalDPS = SkillTable [3]
-					local petName = SkillTable [4]
+					local petName = SkillTable [3]
 
-					local cached_tt = spell_cache_tt[spellID]
-					if not cached_tt then
-						local _nome, _, _icone = _GetSpellInfo (spellID)
-						cached_tt = {name = _nome, icon = _icone}
-						spell_cache_tt[spellID] = cached_tt
-					end
-					local nome_magia, icone_magia = cached_tt.name, cached_tt.icon
+					local nome_magia, _, icone_magia = _GetSpellInfo (spellID)
 					if (petName) then
-						if (not nome_magia) then
-							spellID = spellID or "spellId?"
-							nome_magia = _cstr ("|cffffaa00%s  (|cFFCCBBBB%s|r)", spellID, petName)
-						else
-							nome_magia = nome_magia .. " (|cFFCCBBBB" .. petName .. "|r)"
-						end
+						nome_magia = nome_magia .. " (|cFFCCBBBB" .. petName .. "|r)"
 					end
 
-					if (instancia.sub_atributo == 1 or instancia.sub_atributo == 6) then
-						GameCooltip:AddLine (nome_magia, FormatTooltipNumber (_, totalDamage) .." (".._cstr("%.1f", totalDamage/ActorDamage*100).."%)")
-					else
-						GameCooltip:AddLine (nome_magia, FormatTooltipNumber (_, _math_floor (totalDPS)) .." (".._cstr("%.1f", totalDamage/ActorDamage*100).."%)")
-					end
-
+					local shown = showDamage and totalDamage or (duration and duration > 0 and _math_floor (totalDamage / duration) or 0)
+					GameCooltip:AddLine (nome_magia, FormatTooltipNumber (_, shown) .. " (" .. _cstr ("%.1f", info.Percent (totalDamage, ActorDamage)) .. "%)")
 					GameCooltip:AddIcon (icone_magia, nil, nil, icon_size.W, icon_size.H, icon_border.L, icon_border.R, icon_border.T, icon_border.B)
-					_detalhes:AddTooltipBackgroundStatusbar (false, totalDamage/topAbility*100)
+					_detalhes:AddTooltipBackgroundStatusbar (false, info.Percent (totalDamage, topAbility))
 				end
 			else
 				GameCooltip:AddLine (Loc ["STRING_NO_SPELL"])
 			end
 
 		--> MOSTRA INIMIGOS
-			local topEnemy = ActorTargetsSortTable [1] and ActorTargetsSortTable [1][2] or 0
-			if (instancia.sub_atributo == 1 or instancia.sub_atributo == 6) then
+			if (showDamage) then
+				local ActorTargetsSortTable = {}
+				for target_name, amount in _pairs (self.targets) do
+					if (amount > 0) then
+						ActorTargetsSortTable [#ActorTargetsSortTable+1] = {target_name, amount}
+					end
+				end
+				_table_sort (ActorTargetsSortTable, _detalhes.Sort2)
+				local topEnemy = ActorTargetsSortTable [1] and ActorTargetsSortTable [1][2] or 0
 
 				_detalhes:AddTooltipSpellHeaderText (Loc ["STRING_TARGETS"], headerColor, #ActorTargetsSortTable, [[Interface\Addons\Details\images\icons]], 0, 0.03125, 0.126953125, 0.15625)
 
@@ -2567,7 +2555,7 @@ function atributo_damage:ToolTip_DamageDone (instancia, numero, barra, keydown)
 
 				for i = 1, _math_min (max_targets, #ActorTargetsSortTable) do
 					local este_inimigo = ActorTargetsSortTable [i]
-					GameCooltip:AddLine (este_inimigo[1], FormatTooltipNumber (_, este_inimigo[2]) .." (".._cstr("%.1f", este_inimigo[2]/ActorDamageWithPet*100).."%)")
+					GameCooltip:AddLine (este_inimigo[1], FormatTooltipNumber (_, este_inimigo[2]) .." (".._cstr("%.1f", info.Percent (este_inimigo[2], ActorDamage)).."%)")
 					GameCooltip:AddIcon ([[Interface\PetBattles\PetBattle-StatIcons]], nil, nil, icon_size.W, icon_size.H, 0, 0.5, 0, 0.5, {.7, .7, .7, 1}, nil, true)
 					_detalhes:AddTooltipBackgroundStatusbar (false, este_inimigo[2] / topEnemy * 100)
 				end
@@ -2579,10 +2567,7 @@ function atributo_damage:ToolTip_DamageDone (instancia, numero, barra, keydown)
 	if (#meus_pets > 0) then --> teve ajudantes
 
 		local quantidade = {} --> armazena a quantidade de pets iguais
-		local danos = {} --> armazena as habilidades
-		local alvos = {} --> armazena os alvos
 		local totais = {} --> armazena o dano total de cada objeto
-		local spell_cache_pets = {}
 
 		for index, nome in _ipairs (meus_pets) do
 			if (not quantidade [nome]) then
@@ -2590,38 +2575,14 @@ function atributo_damage:ToolTip_DamageDone (instancia, numero, barra, keydown)
 
 				local my_self = instancia.showing[class_type]:PegarCombatente (nil, nome)
 				if (my_self) then
-					local meu_total = my_self.total_without_pet
-					local tabela = my_self.spells._ActorTable
-					local meus_danos = {}
-
-					--totais [nome] = my_self.total_without_pet
 					local meu_tempo
 					if (_detalhes.time_type == 1 or not self.grupo) then
 						meu_tempo = my_self:Tempo()
 					elseif (_detalhes.time_type == 2) then
-						meu_tempo = my_self:GetCombatTime()
+						meu_tempo = instancia.showing:GetCombatTime()
 					end
-					totais [#totais+1] = {nome, my_self.total_without_pet, my_self.total_without_pet/meu_tempo}
-
-					for spellid, tabela in _pairs (tabela) do
-						local cached = spell_cache_pets[spellid]
-						if not cached then
-							local _nome, _rank, _icone = _GetSpellInfo (spellid)
-							cached = {name = _nome, rank = _rank, icon = _icone}
-							spell_cache_pets[spellid] = cached
-						end
-						_table_insert (meus_danos, {spellid, tabela.total, tabela.total/meu_total*100, {cached.name, cached.rank, cached.icon}})
-					end
-					_table_sort (meus_danos, _detalhes.Sort2)
-					danos [nome] = meus_danos
-
-					local meus_inimigos = {}
-					tabela = my_self.targets
-					for target_name, amount in _pairs (tabela) do
-						_table_insert (meus_inimigos, {target_name, amount, amount/meu_total*100})
-					end
-					_table_sort (meus_inimigos,_detalhes.Sort2)
-					alvos [nome] = meus_inimigos
+					local amount = my_self.total_without_pet
+					totais [#totais+1] = {nome, amount, meu_tempo > 0 and amount / meu_tempo or 0}
 				end
 
 			else
@@ -2688,30 +2649,7 @@ function atributo_damage:ToolTip_DamageDone (instancia, numero, barra, keydown)
 				--GameCooltip:AddIcon ([[Interface\AddOns\Details\images\key_shift]], 1, 2, _detalhes.tooltip_key_size_width, _detalhes.tooltip_key_size_height, 0, 1, 0, 0.640625, _detalhes.tooltip_key_overlay1)
 				_detalhes:AddTooltipHeaderStatusbar (r, g, b, barAlha)
 
-				local playerPhases = {}
-				local totalDamage = 0
-
-				for phase, playersTable in _pairs (phasesInfo.damage) do --each phase
-
-					local allPlayers = {} --all players for this phase
-					for playerName, amount in _pairs (playersTable) do
-						allPlayers[#allPlayers+1] = {playerName, amount}
-						totalDamage = totalDamage + amount
-					end
-					_table_sort (allPlayers, function(a, b) return a[2] > b[2] end)
-
-					local myRank = 0
-					for i = 1, #allPlayers do
-						if (allPlayers [i] [1] == self.nome) then
-							myRank = i
-							break
-						end
-					end
-
-					playerPhases[#playerPhases+1] = {phase, playersTable [self.nome] or 0, myRank, (playersTable [self.nome] or 0) / totalDamage * 100}
-				end
-
-				_table_sort (playerPhases, function(a, b) return a[1] < b[1] end)
+				local playerPhases = _detalhes:GetActorPhaseStats (phasesInfo.damage, self.nome)
 
 				for i = 1, #playerPhases do
 					--[1] Phase Number [2] Amount Done [3] Rank [4] Percent
@@ -3166,17 +3104,11 @@ function atributo_damage:ToolTip_FriendlyFire (instancia, numero, barra, keydown
 	end
 	_table_sort (SpellsInOrder, _detalhes.Sort2)
 
-	local spell_cache_tt = {}
 	for i = 1, _math_min (max_abilities2, #SpellsInOrder) do
 		local sid = SpellsInOrder[i][1]
-		local cached = spell_cache_tt[sid]
-		if not cached then
-			local _nome, _, _icone = _GetSpellInfo (sid)
-			cached = {name = _nome, icon = _icone}
-			spell_cache_tt[sid] = cached
-		end
-		GameCooltip:AddLine (cached.name, FormatTooltipNumber (_, SpellsInOrder[i][2]).." (".._cstr("%.1f", SpellsInOrder[i][2]/FriendlyFireTotal*100).."%)")
-		GameCooltip:AddIcon (cached.icon, nil, nil, icon_size.W, icon_size.H, icon_border.L, icon_border.R, icon_border.T, icon_border.B)
+		local name, _, icon = _GetSpellInfo (sid)
+		GameCooltip:AddLine (name, FormatTooltipNumber (_, SpellsInOrder[i][2]).." (".._cstr("%.1f", SpellsInOrder[i][2]/FriendlyFireTotal*100).."%)")
+		GameCooltip:AddIcon (icon, nil, nil, icon_size.W, icon_size.H, icon_border.L, icon_border.R, icon_border.T, icon_border.B)
 		_detalhes:AddTooltipBackgroundStatusbar()
 	end
 
@@ -3233,7 +3165,7 @@ function atributo_damage:MontaInfoFriendlyFire()
 
 		local actor = combat (1, target_name)
 		if (actor) then
-			_table_insert (DamagedPlayers, {target_name, ff_table.total, ff_table.total / FriendlyFireTotal * 100, actor.classe})
+			_table_insert (DamagedPlayers, {target_name, ff_table.total, info.Percent (ff_table.total, FriendlyFireTotal), actor.classe})
 
 			for spellid, amount in _pairs (ff_table.spells) do
 				Skills [spellid] = (Skills [spellid] or 0) + amount
@@ -3257,7 +3189,6 @@ function atributo_damage:MontaInfoFriendlyFire()
 			barra.on_focus = false
 		end
 
-		self:FocusLock (barra, tabela[1])
 
 		if (index == 1) then
 			barra.textura:SetValue (100)
@@ -3292,22 +3223,13 @@ function atributo_damage:MontaInfoFriendlyFire()
 		barra.show = tabela[1]
 		barra:Show()
 
-		if (self.detalhes and self.detalhes == barra.show) then
-			self:MontaDetalhes (self.detalhes, barra, instancia)
-		end
+		self:FocusLock (barra, barra.show)
 	end
 
 	local SkillTable = {}
-	local spell_cache_ff = {}
 	for spellid, amt in _pairs (Skills) do
-		local cached = spell_cache_ff[spellid]
-		if not cached then
-			local _nome, _, _icone = _GetSpellInfo (spellid)
-			cached = {name = _nome, icon = _icone}
-			spell_cache_ff[spellid] = cached
-		end
-		local nome, icone = cached.name, cached.icon
-		SkillTable [#SkillTable+1] = {nome, amt, amt/FriendlyFireTotal*100, icone}
+		local nome, _, icone = info.GetSpellInfo (spellid)
+		SkillTable [#SkillTable+1] = {nome, amt, info.Percent (amt, FriendlyFireTotal), icone}
 	end
 
 	_table_sort (SkillTable, _detalhes.Sort2)
@@ -3336,12 +3258,10 @@ function atributo_damage:MontaInfoFriendlyFire()
 		end
 
 		barra.texto_esquerdo:SetText (index..instancia.divisores.colocacao..tabela[1]) --seta o texto da esqueda
-		barra.texto_direita:SetText (_detalhes:comma_value (tabela[2]) .." (" .._cstr("%.1f", tabela[3]) .. ")") --seta o texto da direita
+		barra.texto_direita:SetText (_detalhes:comma_value (tabela[2]) .." (" .._cstr("%.1f", tabela[3]) .. "%)") --seta o texto da direita
 		barra.icone:SetTexture (tabela[4])
 
-		barra.minha_tabela = nil --> desativa o tooltip
-
-		barra:Show()
+		info.UpdateTargetBar (barra, nil)
 	end
 
 end
@@ -3364,7 +3284,7 @@ function atributo_damage:MontaInfoDamageTaken()
 			local alvos = este_agressor.targets
 			local este_alvo = alvos [self.nome]
 			if (este_alvo) then
-				meus_agressores [#meus_agressores+1] = {nome, este_alvo, este_alvo/damage_taken*100, este_agressor.classe}
+				meus_agressores [#meus_agressores+1] = {nome, este_alvo, info.Percent (este_alvo, damage_taken), este_agressor.classe}
 			end
 		end
 	end
@@ -3389,7 +3309,6 @@ function atributo_damage:MontaInfoDamageTaken()
 			barra = gump:CriaNovaBarraInfo1 (instancia, index)
 		end
 
-		self:FocusLock (barra, tabela[1])
 
 		local texCoords = _detalhes.class_coords [tabela[4]]
 		if (not texCoords) then
@@ -3402,12 +3321,12 @@ function atributo_damage:MontaInfoDamageTaken()
 
 end
 
---[[exported]] function _detalhes:UpdadeInfoBar (row, index, spellid, name, value, value_formated, max, percent, icon, detalhes, texCoords, spellschool, class)
+--[[exported]] function _detalhes:UpdadeInfoBar (row, index, spellid, name, value, value_formated, max, percent, icon, _, texCoords, spellschool, class)
 	--> seta o tamanho da barra
 	if (index == 1) then
 		row.textura:SetValue (100)
 	else
-		row.textura:SetValue (value/max*100)
+		row.textura:SetValue (info.Percent (value, max))
 	end
 
 	if (type (index) == "number") then
@@ -3473,29 +3392,23 @@ end
 		row.textura:SetStatusBarColor (1, 1, 1)
 	end
 
-	if (detalhes and self.detalhes and self.detalhes == spellid and info.showing == index) then
-		--self:MontaDetalhes (spellid, row) --> poderia deixar isso pro final e montar uma tail call??
-		self:MontaDetalhes (row.show, row, info.instancia) --> poderia deixar isso pro final e montar uma tail call??
-	end
+	self:FocusLock (row, spellid)
 end
 
 --[[exported]] function _detalhes:FocusLock (row, spellid)
-	if (not info.mostrando_mouse_over) then
-		if (spellid == self.detalhes) then --> tabela [1] = spellid = spellid que esta na caixa da direita
-			if (not row.on_focus) then --> se a barra n�o tiver no foco
-				row.textura:SetStatusBarColor (129/255, 125/255, 69/255, 1)
-				row.on_focus = true
-				if (not info.mostrando) then
-					info.mostrando = row
-				end
-			end
-		else
-			if (row.on_focus) then
-				row.textura:SetStatusBarColor (1, 1, 1, 1) --> volta a cor antiga
-				row:SetAlpha (.9) --> volta a alfa antiga
-				row.on_focus = false
-			end
+	if (info.mostrando_mouse_over) then
+		if (info.mostrando == row) then
+			self.detalhes = spellid
+			self:MontaDetalhes (spellid, row, info.instancia)
 		end
+		return
+	end
+	local source = row.other_actor or self
+	local selected = spellid == self.detalhes and (not info.selectedSource or info.selectedSource == source)
+	info.SetRowFocus (row, selected)
+	if (selected) then
+		info.mostrando, info.showing, info.selectedSource = row, row._index, source
+		self:MontaDetalhes (spellid, row, info.instancia)
 	end
 end
 
@@ -3504,31 +3417,16 @@ function atributo_damage:MontaInfoDamageDone()
 
 	local barras = info.barras1
 	local instancia = info.instancia
-	local total = self.total_without_pet --> total de dano aplicado por este jogador
-
 	local ActorTotalDamage = self.total
 	local ActorSkillsSortTable = {}
 	local ActorSkillsContainer = self.spells._ActorTable
 
 	--get time type
-	local meu_tempo
-	if (_detalhes.time_type == 1 or not self.grupo) then
-		meu_tempo = self:Tempo()
-	elseif (_detalhes.time_type == 2) then
-		meu_tempo = info.instancia.showing:GetCombatTime()
-	end
+	local meu_tempo = info.sub_atributo == 2 and info.GetActorTime (self, instancia)
 
-	local spell_cache = {}
-	for _spellid, _skill in _pairs (ActorSkillsContainer) do --> da foreach em cada spellid do container
-		local cached = spell_cache[_spellid]
-		if not cached then
-			local _nome, _, _icone = _GetSpellInfo (_spellid)
-			cached = {name = _nome, icon = _icone}
-			spell_cache[_spellid] = cached
-		end
-		if (cached.name) then
-			_table_insert (ActorSkillsSortTable, {_spellid, _skill.total, _skill.total/ActorTotalDamage*100, cached.name, cached.icon, nil, _skill.spellschool})
-		end
+	for spellid, spell in _pairs (ActorSkillsContainer) do
+		local name, _, icon = info.GetSpellInfo (spellid)
+		ActorSkillsSortTable [#ActorSkillsSortTable+1] = {spellid, spell.total, info.Percent (spell.total, ActorTotalDamage), name, icon, nil, spell.spellschool}
 	end
 
 	--damage rank
@@ -3571,17 +3469,10 @@ function atributo_damage:MontaInfoDamageDone()
 		local PetActor = instancia.showing (class_type, PetName)
 		if (PetActor) then
 			local PetSkillsContainer = PetActor.spells._ActorTable
-			for _spellid, _skill in _pairs (PetSkillsContainer) do --> da foreach em cada spellid do container
-				local cached = spell_cache[_spellid]
-				if not cached then
-					local _nome, _, _icone = _GetSpellInfo (_spellid)
-					cached = {name = _nome, icon = _icone}
-					spell_cache[_spellid] = cached
-				end
-				--_table_insert (ActorSkillsSortTable, {_spellid, _skill.total, _skill.total/ActorTotalDamage*100, nome .. " |TInterface\\AddOns\\Details\\images\\classes_small_alpha:12:12:0:0:128:128:33:64:96:128|t|c" .. class_color .. PetName:gsub ((" <.*"), "") .. "|r", icone, PetActor, _skill.spellschool})
-				if (cached.name) then
-					_table_insert (ActorSkillsSortTable, {_spellid, _skill.total, _skill.total/ActorTotalDamage*100, cached.name .. " (|c" .. class_color .. PetName:gsub ((" <.*"), "") .. "|r)", cached.icon, PetActor, _skill.spellschool})
-				end
+			local suffix = " (|c" .. class_color .. PetName:gsub (" <.*", "") .. "|r)"
+			for spellid, spell in _pairs (PetSkillsContainer) do
+				local name, _, icon = info.GetSpellInfo (spellid)
+				ActorSkillsSortTable [#ActorSkillsSortTable+1] = {spellid, spell.total, info.Percent (spell.total, ActorTotalDamage), name .. suffix, icon, PetActor, spell.spellschool}
 			end
 		end
 	end
@@ -3604,17 +3495,12 @@ function atributo_damage:MontaInfoDamageDone()
 
 		barra.other_actor = tabela [6]
 
-		local name = tabela[4]
-
-		if (info.sub_atributo == 2) then
-			local formated_value = SelectedToKFunction (_, _math_floor (tabela[2]/meu_tempo))
-			self:UpdadeInfoBar (barra, index, tabela[1], name, tabela[2], formated_value, max_, tabela[3], tabela[5], true, nil, tabela [7])
-		else
-			local formated_value = SelectedToKFunction (_, _math_floor (tabela[2]))
-			self:UpdadeInfoBar (barra, index, tabela[1], name, tabela[2], formated_value, max_, tabela[3], tabela[5], true, nil, tabela [7])
+		local amount = tabela[2]
+		if (meu_tempo) then
+			amount = meu_tempo > 0 and amount / meu_tempo or 0
 		end
-
-		self:FocusLock (barra, tabela[1])
+		local formated_value = SelectedToKFunction (_, _math_floor (amount))
+		self:UpdadeInfoBar (barra, index, tabela[1], tabela[4], tabela[2], formated_value, max_, tabela[3], tabela[5], true, nil, tabela[7])
 	end
 
 	--> TOP INIMIGOS
@@ -3633,7 +3519,7 @@ function atributo_damage:MontaInfoDamageDone()
 			if (este_agressor) then
 				local este_alvo = este_agressor.targets [self.nome]
 				if (este_alvo) then
-					meus_agressores [#meus_agressores+1] = {nome, este_alvo, este_alvo/damage_taken*100, este_agressor.classe}
+					meus_agressores [#meus_agressores+1] = {nome, este_alvo, info.Percent (este_alvo, damage_taken), este_agressor.classe}
 				end
 			end
 		end
@@ -3686,24 +3572,7 @@ function atributo_damage:MontaInfoDamageDone()
 
 			_detalhes:name_space_info (barra)
 
-			if (barra.mouse_over) then --> atualizar o tooltip
-				if (barra.isAlvo) then
-					GameTooltip:Hide()
-					GameTooltip:SetOwner (barra, "ANCHOR_TOPRIGHT")
-					if (not barra.minha_tabela:MontaTooltipDamageTaken (barra, index)) then
-						return
-					end
-					GameTooltip:Show()
-				end
-			end
-
-			barra.minha_tabela = self --> grava o jogador na tabela
-			barra.nome_inimigo = tabela [1] --> salva o nome do inimigo na barra --> isso � necess�rio?
-
-			-- no lugar do spell id colocar o que?
-			barra.spellid = "enemies"
-
-			barra:Show() --> mostra a barra
+			info.UpdateTargetBar (barra, self, tabela[1], "enemies")
 		end
 	else
 		local meus_inimigos = {}
@@ -3711,7 +3580,7 @@ function atributo_damage:MontaInfoDamageDone()
 		--> my target container
 		local conteudo = self.targets
 		for target_name, amount in _pairs (conteudo) do
-			_table_insert (meus_inimigos, {target_name, amount, amount/total*100})
+			_table_insert (meus_inimigos, {target_name, amount, info.Percent (amount, ActorTotalDamage)})
 		end
 
 		--> sort
@@ -3751,34 +3620,17 @@ function atributo_damage:MontaInfoDamageDone()
 				barra.icone:SetTexCoord (_unpack (texCoords))
 			end
 
-			barra.textura:SetStatusBarColor (1, 0.8, 0.8)
 			barra.textura:SetStatusBarColor (1, 1, 1, 1)
 
 			barra.texto_esquerdo:SetText (index .. ". " .. _detalhes:GetOnlyName (tabela[1]))
 
 			if (info.sub_atributo == 2) then
-				barra.texto_direita:SetText (_detalhes:comma_value ( _math_floor (tabela[2]/meu_tempo)) .. " (" .. _cstr ("%.1f", tabela[3]) .. "%)")
+				barra.texto_direita:SetText (_detalhes:comma_value ( meu_tempo > 0 and _math_floor (tabela[2]/meu_tempo) or 0) .. " (" .. _cstr ("%.1f", tabela[3]) .. "%)")
 			else
 				barra.texto_direita:SetText (SelectedToKFunction (_, tabela[2]) .." (" .. _cstr ("%.1f", tabela[3]) .. "%)")
 			end
 
-			if (barra.mouse_over) then --> atualizar o tooltip
-				if (barra.isAlvo) then
-					GameTooltip:Hide()
-					GameTooltip:SetOwner (barra, "ANCHOR_TOPRIGHT")
-					if (not barra.minha_tabela:MontaTooltipAlvos (barra, index, instancia)) then
-						return
-					end
-					GameTooltip:Show()
-				end
-			end
-
-			barra.minha_tabela = self --> grava o jogador na tabela
-			barra.nome_inimigo = tabela [1] --> salva o nome do inimigo na barra --> isso � necess�rio?
-
-			-- no lugar do spell id colocar o que?
-			barra.spellid = tabela[5]
-			barra:Show()
+			info.UpdateTargetBar (barra, self, tabela[1])
 		end
 	end
 end
@@ -3806,7 +3658,7 @@ function atributo_damage:MontaDetalhesFriendlyFire (nome, barra)
 	local minhas_magias = {}
 
 	for spellid, amount in _pairs (ff_table.spells) do --> da foreach em cada spellid do container
-		local _nome, _, _icone = _GetSpellInfo (spellid)
+		local _nome, _, _icone = info.GetSpellInfo (spellid)
 		_table_insert (minhas_magias, {spellid, amount, amount / total * 100, _nome, _icone})
 	end
 
@@ -3860,7 +3712,9 @@ function atributo_damage:MontaDetalhesEnemy (spellid, barra)
 	end
 
 	local spell = self.spells:PegaHabilidade (spellid)
-
+	if (not spell or not spell.targets) then
+		return
+	end
 	local targets = spell.targets
 	local target_pool = {}
 
@@ -3959,7 +3813,7 @@ function atributo_damage:MontaDetalhesDamageTaken (nome, barra)
 	for spellid, tabela in _pairs (conteudo) do --> da foreach em cada spellid do container
 		local este_alvo = tabela.targets [actor]
 		if (este_alvo) then --> esta magia deu dano no actor
-			local _nome, _, _icone = _GetSpellInfo (spellid)
+			local _nome, _, _icone = info.GetSpellInfo (spellid)
 			_table_insert (minhas_magias, {spellid, este_alvo, este_alvo/total*100, _nome, _icone})
 		end
 	end
@@ -4027,17 +3881,12 @@ function atributo_damage:MontaDetalhesDamageDone (spellid, barra, instancia)
 	end
 
 	--> icone direito superior
-	local _, _, icone = _GetSpellInfo (spellid)
+	local _, _, icone = info.GetSpellInfo (spellid)
 
 	_detalhes.janela_info.spell_icone:SetTexture (icone)
 
 
-	local meu_tempo
-	if (_detalhes.time_type == 1 or not self.grupo) then
-		meu_tempo = self:Tempo()
-	elseif (_detalhes.time_type == 2) then
-		meu_tempo = info.instancia.showing:GetCombatTime()
-	end
+	local meu_tempo = info.GetActorTime (self, instancia or info.instancia)
 
 	local total_hits = esta_magia.counter
 	local index = 1
@@ -4071,7 +3920,7 @@ function atributo_damage:MontaDetalhesDamageDone (spellid, barra, instancia)
 		local hits_string = "" .. total_hits
 		local cast_string = Loc ["STRING_CAST"] .. ": "
 
-		local misc_actor = info.instancia.showing (4, self:name())
+		local misc_actor = info.instancia.showing (4, (barra.other_actor or self):name())
 		if (misc_actor) then
 
 			local uptime_spellid = esta_magia.id
@@ -4088,6 +3937,7 @@ function atributo_damage:MontaDetalhesDamageDone (spellid, barra, instancia)
 					for casted_spellid, amount in _pairs (misc_actor.spell_cast) do
 						if (GetSpellInfo (casted_spellid) == spellname) then
 							spell_cast = amount .. " (|cFFFFFF00?|r)"
+							break
 						end
 					end
 				end
@@ -4213,158 +4063,26 @@ function atributo_damage:MontaDetalhesDamageDone (spellid, barra, instancia)
 
 end
 
-function atributo_damage:MontaTooltipDamageTaken (esta_barra, index)
-
-	local aggressor = info.instancia.showing [1]:PegarCombatente (_, esta_barra.nome_inimigo)
-	local container = aggressor.spells._ActorTable
-	local habilidades = {}
-
+function atributo_damage:MontaTooltipDamageTaken (esta_barra, index, instancia)
+	local combat = (instancia or info.instancia).showing
+	local aggressor = combat (class_type, esta_barra.nome_inimigo)
+	if (not aggressor) then
+		return false
+	end
+	local spells = info.GetTargetSpells (aggressor, self.nome)
 	local total = 0
-
-	for spellid, spell in _pairs (container) do
-		for target_name, amount in _pairs (spell.targets) do
-			if (target_name == self.nome) then
-				total = total + amount
-				habilidades [#habilidades+1] = {spellid, amount}
-			end
-		end
+	for _, spell in _ipairs (spells) do
+		total = total + spell[2]
 	end
-
-	_table_sort (habilidades, _detalhes.Sort2)
-
-	GameTooltip:AddLine (index..". "..esta_barra.nome_inimigo)
-	GameTooltip:AddLine (Loc ["STRING_DAMAGE_TAKEN_FROM2"]..":")
-	GameTooltip:AddLine (" ")
-
-	for index, tabela in _ipairs (habilidades) do
-		local nome, _, icone = _GetSpellInfo (tabela[1])
-		if (index < 8) then
-			GameTooltip:AddDoubleLine (_cstr ("%d. |T%s:0|t %s", index, icone, nome), _cstr ("%s (%.1f%%)", _detalhes:comma_value (tabela[2]), tabela[2]/total*100), 1, 1, 1, 1, 1, 1)
-		else
-			GameTooltip:AddDoubleLine (_cstr ("%d. %s", index, nome), _cstr ("%s (%.1f%%)", _detalhes:comma_value (tabela[2]), tabela[2]/total*100), .65, .65, .65, .65, .65, .65)
-		end
-	end
-
-	return true
-	--GameTooltip:AddDoubleLine (meus_danos[i][4][1]..": ", meus_danos[i][2].." (".._cstr("%.1f", meus_danos[i][3]).."%)", 1, 1, 1, 1, 1, 1)
-
+	return info.AddTargetSpellLines (spells, esta_barra, index, Loc ["STRING_DAMAGE_TAKEN_FROM2"], total, _detalhes.comma_value)
 end
 
-local targets_tooltips_table = {}
-
 function atributo_damage:MontaTooltipAlvos (esta_barra, index, instancia)
-
-	local inimigo = esta_barra.nome_inimigo
-	local habilidades = targets_tooltips_table
-
-	for i = 1, #habilidades do
-		local t = habilidades [i]
-		t[1], t[2], t[3] = "", 0, "" --name, total, icon
-	end
-
-	local total = self.total
-
-	local i = 1
-	local spell_cache = {}
-
-	for spellid, spell in _pairs (self.spells._ActorTable) do
-		for target_name, amount in _pairs (spell.targets) do
-			if (target_name == inimigo) then
-				local cached = spell_cache[spellid]
-				if not cached then
-					local _nome, _, _icone = _GetSpellInfo (spellid)
-					cached = {name = _nome, icon = _icone}
-					spell_cache[spellid] = cached
-				end
-
-				local t = habilidades [i]
-				if (not t) then
-					habilidades [i] = {}
-					t = habilidades [i]
-				end
-				t[1], t[2], t[3] = cached.name, amount, cached.icon
-				i = i + 1
-			end
-		end
-	end
-
-	--> add pets
-	for _, PetName in _ipairs (self.pets) do
-		local PetActor = instancia.showing (class_type, PetName)
-		if (PetActor) then
-			local PetSkillsContainer = PetActor.spells._ActorTable
-			for _spellid, _skill in _pairs (PetSkillsContainer) do
-
-				local alvos = _skill.targets
-				for target_name, amount in _pairs (alvos) do
-					if (target_name == inimigo) then
-
-						local t = habilidades [i]
-						if (not t) then
-							habilidades [i] = {}
-							t = habilidades [i]
-						end
-
-						local cached = spell_cache[_spellid]
-						if not cached then
-							local _nome, _, _icone = _GetSpellInfo (_spellid)
-							cached = {name = _nome, icon = _icone}
-							spell_cache[_spellid] = cached
-						end
-						t[1], t[2], t[3] = cached.name .. " (" .. PetName:gsub ((" <.*"), "") .. ")", amount, cached.icon
-
-						i = i + 1
-					end
-				end
-			end
-		end
-	end
-
-	_table_sort (habilidades, _detalhes.Sort2)
-
-	--get time type
-	local meu_tempo
-	if (_detalhes.time_type == 1 or not self.grupo) then
-		meu_tempo = self:Tempo()
-	elseif (_detalhes.time_type == 2) then
-		meu_tempo = info.instancia.showing:GetCombatTime()
-	end
-
-	local is_dps = info.instancia.sub_atributo == 2
-
-	if (is_dps) then
-		GameTooltip:AddLine (index..". "..inimigo)
-		GameTooltip:AddLine (Loc ["STRING_DAMAGE_DPS_IN"] .. ":")
-		GameTooltip:AddLine (" ")
-	else
-		GameTooltip:AddLine (index..". "..inimigo)
-		GameTooltip:AddLine (Loc ["STRING_DAMAGE_FROM"] .. ":")
-		GameTooltip:AddLine (" ")
-	end
-
-	for index, tabela in _ipairs (habilidades) do
-
-		if (tabela [2] < 1) then
-			break
-		end
-
-		if (index < 8) then
-			if (is_dps) then
-				GameTooltip:AddDoubleLine (_cstr ("%d. |T%s:0|t %s", index, tabela[3], tabela[1]), _cstr ("%s (%.1f%%)", _detalhes:comma_value ( _math_floor (tabela[2] / meu_tempo) ), tabela[2]/total*100), 1, 1, 1, 1, 1, 1)
-			else
-				GameTooltip:AddDoubleLine (_cstr ("%d. |T%s:0|t %s", index, tabela[3], tabela[1]), _cstr ("%s (%.1f%%)", SelectedToKFunction (_, tabela[2]), tabela[2]/total*100), 1, 1, 1, 1, 1, 1)
-			end
-		else
-			if (is_dps) then
-				GameTooltip:AddDoubleLine (_cstr ("%d. %s", index, tabela[1]), _cstr ("%s (%.1f%%)", _detalhes:comma_value ( _math_floor (tabela[2] / meu_tempo) ), tabela[2]/total*100), .65, .65, .65, .65, .65, .65)
-			else
-				GameTooltip:AddDoubleLine (_cstr ("%d. %s", index, tabela[1]), _cstr ("%s (%.1f%%)", SelectedToKFunction (_, tabela[2]), tabela[2]/total*100), .65, .65, .65, .65, .65, .65)
-			end
-		end
-	end
-
-	return true
-
+	local spells = info.GetTargetSpells (self, esta_barra.nome_inimigo, instancia.showing)
+	local dps = instancia.sub_atributo == 2
+	local title = dps and Loc ["STRING_DAMAGE_DPS_IN"] or Loc ["STRING_DAMAGE_FROM"]
+	local duration = dps and info.GetActorTime (self, instancia)
+	return info.AddTargetSpellLines (spells, esta_barra, index, title, self.total, SelectedToKFunction, duration)
 end
 
 --> controla se o dps do jogador esta travado ou destravado
@@ -4422,50 +4140,6 @@ end
 			end
 		end
 
-	--> restaura e liga o ator com a sua shadow durante a inicializa��o (startup function)
-		function atributo_damage:r_onlyrefresh_shadow (actor)
-			--> criar uma shadow desse ator se ainda n�o tiver uma
-				local overall_dano = _detalhes.tabela_overall [1]
-				local shadow = overall_dano:GetShadowOf (actor, true)
-
-			--> restaura a meta e indexes ao ator
-			_detalhes.refresh:r_atributo_damage (actor, shadow)
-
-			--> copia o container de alvos (captura de dados)
-				for target_name, amount in _pairs (actor.targets) do
-					--> cria e soma o valor do total
-					if (not shadow.targets [target_name]) then
-						shadow.targets [target_name] = 0
-					end
-				end
-
-			--> copia o container de habilidades (captura de dados)
-				for spellid, habilidade in _pairs (actor.spells._ActorTable) do
-					--> cria e soma o valor
-					local habilidade_shadow = shadow.spells:PegaHabilidade (spellid, true, nil, true)
-					--> refresh e soma os valores dos alvos
-					for target_name, amount in _pairs (habilidade.targets) do
-						--> cria e soma o valor do total
-						if (not habilidade_shadow.targets [target_name]) then
-							habilidade_shadow.targets [target_name] = 0
-						end
-					end
-
-				end
-
-			--> copia o container de friendly fire (captura de dados)
-				for target_name, ff_table in _pairs (actor.friendlyfire) do
-					--> cria ou pega a shadow
-					local friendlyFire_shadow = shadow.friendlyfire [target_name] or shadow:CreateFFTable (target_name)
-					--> some as spells
-					for spellid, amount in _pairs (ff_table.spells) do
-						friendlyFire_shadow.spells [spellid] = 0
-					end
-				end
-
-			return shadow
-		end
-
 		function atributo_damage:r_connect_shadow (actor, no_refresh, combat_object)
 
 			--check if there's a custom combat, if not just use the overall container
@@ -4519,9 +4193,11 @@ end
 				shadow.friendlyfire_total = shadow.friendlyfire_total + actor.friendlyfire_total
 
 			--> total no combate overall (captura de dados)
-				host_combat.totals[1] = host_combat.totals[1] + actor.total
-				if (actor.grupo) then
-					host_combat.totals_grupo[1] = host_combat.totals_grupo[1] + actor.total
+				if (not actor.owner and not actor.ownerName) then
+					host_combat.totals[1] = host_combat.totals[1] + actor.total
+					if (actor.grupo) then
+						host_combat.totals_grupo[1] = host_combat.totals_grupo[1] + actor.total
+					end
 				end
 
 			--> copia o damage_from (captura de dados)
@@ -4545,6 +4221,7 @@ end
 				for spellid, habilidade in _pairs (actor.spells._ActorTable) do
 					--> cria e soma o valor
 					local habilidade_shadow = shadow.spells:PegaHabilidade (spellid, true, nil, true)
+					habilidade_shadow.spellschool = habilidade_shadow.spellschool or habilidade.spellschool
 					--> refresh e soma os valores dos alvos
 					for target_name, amount in _pairs (habilidade.targets) do
 						habilidade_shadow.targets [target_name] = (habilidade_shadow.targets [target_name] or 0) + amount

@@ -20,6 +20,9 @@ function SlashCmdList.DETAILS (msg, editbox)
 	if (command == Loc ["STRING_SLASH_WIPE"] or command == "wipe") then
 		_detalhes:CallWipe (true)
 
+	elseif command == "absorbs" then
+		_detalhes:AbsorbDiagnostics(rest)
+
 	elseif (command == "api") then
 		_detalhes.OpenAPI()
 

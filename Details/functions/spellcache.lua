@@ -17,6 +17,18 @@ do
 	_detalhes.spellcache =	{}
 	local unknowSpell = {Loc ["STRING_UNKNOWSPELL"], _, "Interface\\Icons\\Ability_Druid_Eclipse"} --> localize-me
 
+	function _detalhes.GetSpellDisplayInfo (spellid)
+		local spell = _detalhes.spellcache [spellid]
+		local name, icon = spell and spell[1], spell and spell[3]
+		if (not name or name == "") then
+			name = Loc ["STRING_UNKNOWSPELL"] .. " (" .. tostring (spellid) .. ")"
+		end
+		if (not icon or icon == "") then
+			icon = spellid == 75 and [[Interface\ICONS\INV_Weapon_Bow_07]] or [[Interface\InventoryItems\WoWUnknownItem01]]
+		end
+		return name, spell and spell[2], icon
+	end
+
 	--> reset spell cache
 	function _detalhes:ClearSpellCache()
 		_detalhes.spellcache = _setmetatable ({},
