@@ -3,7 +3,7 @@
 ## Notes: Essential tool to impress that chick in your raid.
 ## Notes-ruRU: Незаменимый инструмент, чтобы произвести впечатление на девчонку в вашем рейде.
 ## Author: Accidev
-## Version: 1.066
+## Version: 1.067
 ## SavedVariables: _detalhes_global
 ## SavedVariablesPerCharacter: _detalhes_database
 ## RequiredDeps: !InnK-Libs
