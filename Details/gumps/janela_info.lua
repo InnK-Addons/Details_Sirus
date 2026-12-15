@@ -24,7 +24,6 @@ local info = _detalhes.janela_info
 local container3_bars_pointFunc
 
 local SummaryWidgets = {}
-local CurrentTab = "Summary"
 local IconTexCoord = {5/64, 59/64, 5/64, 59/64}
 
 local CONST_BAR_HEIGHT = 20
@@ -367,6 +366,7 @@ function _detalhes:AbreJanelaInfo (jogador, from_att_change, refresh, ShiftKeyDo
 	gump:HidaAllDetalheInfo()
 
 	gump:JI_AtualizaContainerBarras (-1)
+	gump:JI_AtualizaContainerAlvos (0)
 
 	local classe = jogador.classe
 
@@ -396,22 +396,8 @@ function _detalhes:AbreJanelaInfo (jogador, from_att_change, refresh, ShiftKeyDo
 
 	info:ShowTabs()
 	gump:Fade (info, 0)
-
-	--check which tab was selected and reopen that tab
-	if (info.selectedTab == "Summary") then
+	if info.selectedTab == "Summary" then
 		return jogador:MontaInfo()
-	else
-		--open tab
-		for index = 1, #_detalhes.player_details_tabs do
-			local tab = _detalhes.player_details_tabs [index]
-			if (tab:condition (info.jogador, info.atributo, info.sub_atributo)) then
-				if (tab.tabname == info.selectedTab) then
-					--_detalhes.player_details_tabs [index]:Click()
-					--_detalhes.player_details_tabs [index].onclick()
-					_detalhes.player_details_tabs [index]:OnShowFunc()
-				end
-			end
-		end
 	end
 end
 
@@ -886,6 +872,29 @@ local function cria_textos (este_gump, SWW)
 end
 
 
+local function resizeSummaryScroll (container)
+	local height = math.max (container:GetHeight(), container.ultimo * container.rowHeight)
+	container.gump:SetSize (container:GetWidth(), height)
+	local maxScroll = height - container:GetHeight()
+	if (container.slider:GetValue() > maxScroll) then
+		container.slider:SetValue (maxScroll)
+	end
+	container.slider:Update()
+	if container.slider:GetValue() < maxScroll then
+		container.baixo:Enable()
+	else
+		container.baixo:Disable()
+	end
+end
+
+local function updateSummaryScroll (container, amount)
+	amount = math.max (amount, 0)
+	if (container.ultimo ~= amount) then
+		container.ultimo = amount
+		resizeSummaryScroll (container)
+	end
+end
+
 --> esquerdo superior
 local function cria_container_barras (este_gump, SWW)
 
@@ -903,55 +912,26 @@ local function cria_container_barras (este_gump, SWW)
 	container_barras_window:SetScrollChild (container_barras)
 	container_barras_window:SetPoint ("TOPLEFT", este_gump, "TOPLEFT", 21, -76)
 
-	container_barras_window:SetScript ("OnSizeChanged", function (self)
-		container_barras:SetSize (self:GetSize())
-	end)
-
 	gump:NewScrollBar (container_barras_window, container_barras, 6, -17)
 	container_barras_window.slider:Altura (117)
 	container_barras_window.slider:cimaPoint (0, 1)
 	container_barras_window.slider:baixoPoint (0, -3)
 
-	container_barras_window.ultimo = 0
-
 	container_barras_window.gump = container_barras
-	--container_barras_window.slider = slider_gump
+	container_barras_window.ultimo = 0
+	container_barras_window.rowHeight = CONST_BAR_HEIGHT + 1
+	container_barras_window:SetScript ("OnSizeChanged", resizeSummaryScroll)
+	resizeSummaryScroll (container_barras_window)
 	este_gump.container_barras = container_barras_window
 
 end
 
 function gump:JI_AtualizaContainerBarras (amt)
-
-	local container = _detalhes.janela_info.container_barras
-
-	if (amt >= 9 and container.ultimo ~= amt) then
-		local tamanho = (CONST_BAR_HEIGHT + 1) * amt
-		container.gump:SetHeight (tamanho)
-		container.slider:Update()
-		container.ultimo = amt
-
-	elseif (amt < 9 and container.slider.ativo) then
-		container.slider:Update (true)
-		container.gump:SetHeight (140)
-		container.ultimo = 0
-	end
+	updateSummaryScroll (info.container_barras, amt)
 end
 
 function gump:JI_AtualizaContainerAlvos (amt)
-
-	local container = _detalhes.janela_info.container_alvos
-
-	if (amt >= 6 and container.ultimo ~= amt) then
-		local tamanho = (CONST_TARGET_HEIGHT + 1) * amt
-		container.gump:SetHeight (tamanho)
-		container.slider:Update()
-		container.ultimo = amt
-
-	elseif (amt <= 5 and container.slider.ativo) then
-		container.slider:Update (true)
-		container.gump:SetHeight (100)
-		container.ultimo = 0
-	end
+	updateSummaryScroll (info.container_alvos, amt)
 end
 
 --> container direita
@@ -984,49 +964,36 @@ local function cria_container_alvos (este_gump, SWW)
 	container_alvos_window:SetScrollChild (container_alvos)
 	container_alvos_window:SetPoint ("BOTTOMLEFT", este_gump, "BOTTOMLEFT", 20, 6) --56 default
 
-	container_alvos_window:SetScript ("OnSizeChanged", function (self)
-		container_alvos:SetSize (self:GetSize())
-	end)
-
 	gump:NewScrollBar (container_alvos_window, container_alvos, 7, 4)
 	container_alvos_window.slider:Altura (88)
 	container_alvos_window.slider:cimaPoint (0, 1)
 	container_alvos_window.slider:baixoPoint (0, -3)
 
 	container_alvos_window.gump = container_alvos
+	container_alvos_window.ultimo = 0
+	container_alvos_window.rowHeight = CONST_TARGET_HEIGHT + 1
+	container_alvos_window:SetScript ("OnSizeChanged", resizeSummaryScroll)
+	resizeSummaryScroll (container_alvos_window)
 	este_gump.container_alvos = container_alvos_window
 end
 
 
 local default_icon_change = function (jogador, classe)
-	if (classe ~= "UNKNOW" and classe ~= "UNGROUPPLAYER") then
-		info.classe_icone:SetTexCoord (_detalhes.class_coords [classe][1], _detalhes.class_coords [classe][2], _detalhes.class_coords [classe][3], _detalhes.class_coords [classe][4])
-		if (jogador.enemy) then
-			if (_detalhes.faction_against == "Horde") then
-				info.nome:SetTextColor (1, 91/255, 91/255, 1)
-			else
-				info.nome:SetTextColor (151/255, 215/255, 1, 1)
-			end
+	local coords = _detalhes.class_coords [classe]
+	if (not coords or classe == "UNKNOW" or classe == "UNGROUPPLAYER") then
+		coords = jogador.enemy and _detalhes.class_coords [_detalhes.faction_against]
+	end
+	info.classe_icone:SetTexture ([[Interface\AddOns\Details\images\classes]])
+	info.classe_icone:SetTexCoord (_unpack (coords or _detalhes.class_coords ["MONSTER"]))
+	info.classe_iconePlus:SetTexture()
+	if (jogador.enemy and coords) then
+		if (_detalhes.faction_against == "Horde") then
+			info.nome:SetTextColor (1, 91/255, 91/255, 1)
 		else
-			info.classe_iconePlus:SetTexture()
-			info.nome:SetTextColor (1, 1, 1, 1)
+			info.nome:SetTextColor (151/255, 215/255, 1, 1)
 		end
 	else
-		if (jogador.enemy) then
-			if (_detalhes.class_coords [_detalhes.faction_against]) then
-				info.classe_icone:SetTexCoord (_unpack (_detalhes.class_coords [_detalhes.faction_against]))
-				if (_detalhes.faction_against == "Horde") then
-					info.nome:SetTextColor (1, 91/255, 91/255, 1)
-				else
-					info.nome:SetTextColor (151/255, 215/255, 1, 1)
-				end
-			else
-				info.nome:SetTextColor (1, 1, 1, 1)
-			end
-		else
-			info.classe_icone:SetTexCoord (_detalhes.class_coords ["MONSTER"][1], _detalhes.class_coords ["MONSTER"][2], _detalhes.class_coords ["MONSTER"][3], _detalhes.class_coords ["MONSTER"][4])
-		end
-		info.classe_iconePlus:SetTexture()
+		info.nome:SetTextColor (1, 1, 1, 1)
 	end
 end
 
@@ -1059,30 +1026,33 @@ function _detalhes:ApplyPDWSkin (skin_name)
 		end
 	end
 
---apply default first
-	local default_skin = _detalhes.playerdetailwindow_skins ["WoWClassic"]
-	pcall (default_skin.func)
+	local config = _detalhes.player_details_window
+	local scale = math.max (0.6, math.min (1.6, tonumber (config.scale) or 1))
+	window.ScaleBar:SetValue (scale)
+	window:SetScale (scale)
 
---than do the change
-	if (not skin_name) then
-		skin_name = _detalhes.player_details_window.skin
-	end
-
-	local skin = _detalhes.playerdetailwindow_skins [skin_name]
-	if (skin) then
-		local successful, errortext = pcall (skin.func)
-		if (not successful) then
-			_detalhes:Msg ("error occurred on skin call():", errortext)
-			local former_skin = _detalhes.playerdetailwindow_skins [_detalhes.player_details_window.skin]
-			pcall (former_skin.func)
-		else
-			_detalhes.player_details_window.skin = skin_name
-		end
-	else
+	local skins = _detalhes.playerdetailwindow_skins
+	skin_name = skin_name or config.skin
+	if (not skins [skin_name]) then
 		_detalhes:Msg ("skin not found.")
+		skin_name = "WoWClassic"
 	end
-
-	if (info and info:IsShown() and info.jogador and info.jogador.classe) then
+	local success, err = pcall (skins.WoWClassic.func)
+	if (success and skin_name ~= "WoWClassic") then
+		success, err = pcall (skins [skin_name].func)
+	end
+	if (not success) then
+		_detalhes:Msg ("error occurred on skin call():", err)
+		if (skin_name ~= "WoWClassic") then
+			skin_name = "WoWClassic"
+			pcall (skins.WoWClassic.func)
+		end
+	end
+	config.skin = skin_name
+	resizeSummaryScroll(window.container_barras)
+	resizeSummaryScroll(window.container_alvos)
+	info.summary_actor = nil
+	if (info:IsShown() and info.jogador and info.SetClassIcon) then
 		info.SetClassIcon (info.jogador, info.jogador.classe)
 	end
 
@@ -1130,11 +1100,9 @@ local default_skin = function()
 	window.leftbars2_backgound:SetPoint ("BOTTOMRIGHT", window.container_alvos, "BOTTOMRIGHT", 3, 0)
 	window.leftbars1_backgound:SetAlpha (1)
 	window.leftbars2_backgound:SetAlpha (1)
-	window.right_background1:SetAlpha (1)
-	window.right_background2:SetAlpha (1)
-	window.right_background3:SetAlpha (1)
-	window.right_background4:SetAlpha (1)
-	window.right_background5:SetAlpha (1)
+	for i = 1, spellInfoSettings.amount do
+		window ["right_background" .. i]:SetAlpha (1)
+	end
 
 	window.close_button:GetNormalTexture():SetDesaturated (false)
 
@@ -1159,14 +1127,14 @@ local default_skin = function()
 
 	window.avatar:SetParent (window)
 
-	_detalhes:SetPDWBarConfig ("Skyline")
+	_detalhes:SetPDWBarConfig (_detalhes.player_details_window.bar_texture or "Skyline")
 
 	--bar container
 	window.container_barras:SetSize (300, 145)
 	window.container_barras:SetPoint ("TOPLEFT", window, "TOPLEFT", 20, -76)
 
 	--target container
-	window.container_alvos:SetPoint ("BOTTOMLEFT", window, "BOTTOMLEFT", 20, 6)
+	window.container_alvos:SetPoint ("BOTTOMLEFT", window, "BOTTOMLEFT", 20, 6 + PLAYER_DETAILS_STATUSBAR_HEIGHT)
 	window.container_alvos:SetSize (300, 100)
 
 	--icons
@@ -1175,14 +1143,14 @@ local default_skin = function()
 	window.apoio_icone_esquerdo:SetBlendMode ("BLEND")
 
 	--texts
-	window.targets:SetPoint ("TOPLEFT", window, "TOPLEFT", 24, -273)
+	window.targets:SetPoint ("TOPLEFT", window.container_alvos, "TOPLEFT", 4, 18)
 	window.nome:SetPoint ("TOPLEFT", window, "TOPLEFT", 105, -54)
 
 	--report button
 	window.topleft_report:SetPoint ("BOTTOMLEFT", window.container_barras, "TOPLEFT",  33, 3)
 
 	--no targets texture
-	window.no_targets:SetPoint ("BOTTOMLEFT", window, "BOTTOMLEFT", 20, 6)
+	window.no_targets:SetPoint ("BOTTOMLEFT", window.container_alvos, "BOTTOMLEFT", 0, 0)
 	window.no_targets:SetSize (301, 100)
 	window.no_targets:SetAlpha (1)
 
@@ -1227,11 +1195,7 @@ local default_skin = function()
 	end
 
 	for index, barra in _ipairs (window.barras3) do
-		local y = (index-1) * 17
-		y = y*-1
-		barra:SetPoint ("LEFT", janela, "LEFT", x_start, 0)
-		barra:SetPoint ("RIGHT", janela, "RIGHT", 65, 0)
-		barra:SetPoint ("TOP", janela, "TOP", 0, y+y_start)
+		container3_bars_pointFunc (barra, index)
 	end
 
 	--scrollbar
@@ -1320,11 +1284,9 @@ local elvui_skin = function()
 	window.leftbars1_backgound:SetAlpha (bgs_alpha)
 	window.leftbars2_backgound:SetAlpha (bgs_alpha)
 
-	window.right_background1:SetAlpha (bgs_alpha)
-	window.right_background2:SetAlpha (bgs_alpha)
-	window.right_background3:SetAlpha (bgs_alpha)
-	window.right_background4:SetAlpha (bgs_alpha)
-	window.right_background5:SetAlpha (bgs_alpha)
+	for i = 1, spellInfoSettings.amount do
+		window ["right_background" .. i]:SetAlpha (bgs_alpha)
+	end
 
 	window.close_button:GetNormalTexture():SetDesaturated (true)
 
@@ -1389,7 +1351,7 @@ local elvui_skin = function()
 	window.apoio_icone_esquerdo:SetBlendMode ("ADD")
 
 	--no targets texture
-	window.no_targets:SetPoint ("BOTTOMLEFT", window, "BOTTOMLEFT", 3, 6)
+	window.no_targets:SetPoint ("BOTTOMLEFT", window.container_alvos, "BOTTOMLEFT", 0, 0)
 	window.no_targets:SetSize (418, 150)
 	window.no_targets:SetAlpha (0.4)
 
@@ -1405,7 +1367,7 @@ local elvui_skin = function()
 	for i, infoblock in _ipairs (_detalhes.janela_info.grupos_detalhes) do
 		infoblock.bg:SetSize (330, 47)
 	end
-	local xLocation = {-85, -136, -191, -246, -301}
+	local xLocation = {-85, -136, -191, -246, -301, -356}
 	local heightTable = {50, 50, 50, 50, 50, 48}
 
 	for i = 1, spellInfoSettings.amount do
@@ -1423,7 +1385,6 @@ local elvui_skin = function()
 	window.bg1_sec_texture:SetHeight (362)
 
 	--container 3 bars
-	local x_start = 56
 	local y_start = -10
 
 	local janela = window.container_detalhes
@@ -1435,17 +1396,11 @@ local elvui_skin = function()
 		barra:SetPoint ("LEFT", info.bg1_sec_texture, "LEFT", 0, 0)
 		barra:SetPoint ("RIGHT", info.bg1_sec_texture, "RIGHT", 0, 0)
 
-		--barra:SetPoint ("LEFT", janela, "LEFT", x_start, 0)
-		--barra:SetPoint ("RIGHT", janela, "RIGHT", 62, 0)
 		barra:SetPoint ("TOP", janela, "TOP", 0, y+y_start)
 	end
 
 	for index, barra in _ipairs (window.barras3) do
-		local y = (index-1) * 17
-		y = y*-1
-		barra:SetPoint ("LEFT", janela, "LEFT", x_start, 0)
-		barra:SetPoint ("RIGHT", janela, "RIGHT", 62, 0)
-		barra:SetPoint ("TOP", janela, "TOP", 0, y+y_start)
+		container3_bars_pointFunc (barra, index)
 	end
 
 	--scrollbar
@@ -1592,11 +1547,12 @@ local elvui_skin = function()
 
 	--class icon
 	window.SetClassIcon = function (player, class)
+		window.nome:SetTextColor (1, 1, 1, 1)
 		if (player.spellicon) then
 			window.classe_icone:SetTexture(player.spellicon)
 			window.classe_icone:SetTexCoord(.1, .9, .1, .9)
 	
-		elseif (player.spec) then
+		elseif (player.spec and _detalhes.class_specs_coords [player.spec]) then
 
 		-- if (player.spec) then
 			window.classe_icone:SetTexture ([[Interface\AddOns\Details\images\spec_icons_normal_alpha]])
@@ -1649,8 +1605,11 @@ function gump:CriaJanelaInfo()
 	SWW:SetAllPoints()
 	SummaryWidgets[#SummaryWidgets+1] = SWW
 
-	local scaleBar = Details.gump:CreateScaleBar (este_gump, Details.player_details_window)
-	este_gump:SetScale (Details.player_details_window.scale)
+	local scaleConfig = setmetatable ({}, {
+		__index = function (_, key) return Details.player_details_window [key] end,
+		__newindex = function (_, key, value) Details.player_details_window [key] = value end,
+	})
+	este_gump.ScaleBar = Details.gump:CreateScaleBar (este_gump, scaleConfig)
 
 	--> joga a janela para a global
 	_detalhes.janela_info = este_gump
@@ -1746,7 +1705,7 @@ function gump:CriaJanelaInfo()
 
 	-- backgrounds das 5 boxes do lado direito
 		local right_background_X = 457
-		local right_background_Y = {-85, -136, -191, -246, -301}
+		local right_background_Y = {-85, -136, -191, -246, -301, -356}
 
 		for i = 1, spellInfoSettings.amount do
 			local right_background1 = CreateFrame ("Frame", "DetailsPlayerDetailsWindow_right_background" .. i, SWW)
@@ -1988,9 +1947,9 @@ function gump:CriaJanelaInfo()
 			local icon = line:CreateTexture ("$parentIcon", "overlay")
 			icon:SetSize (scroll_line_height -2 , scroll_line_height - 2)
 			local name = line:CreateFontString ("$parentName", "overlay", "GameFontNormal")
-			local uptime = line:CreateFontString ("$parentName", "overlay", "GameFontNormal")
-			local apply = line:CreateFontString ("$parentName", "overlay", "GameFontNormal")
-			local refresh = line:CreateFontString ("$parentName", "overlay", "GameFontNormal")
+			local uptime = line:CreateFontString ("$parentUptime", "overlay", "GameFontNormal")
+			local apply = line:CreateFontString ("$parentApplications", "overlay", "GameFontNormal")
+			local refresh = line:CreateFontString ("$parentRefreshes", "overlay", "GameFontNormal")
 
 			local waButton = DF:CreateButton (line, wa_button, 18, 18)
 			waButton:SetIcon ([[Interface\AddOns\WeakAuras\Media\Textures\icon]])
@@ -2015,6 +1974,8 @@ function gump:CriaJanelaInfo()
 			line.WaButton = waButton
 
 			name:SetJustifyH ("LEFT")
+			name:SetWidth(162)
+			name:SetWordWrap(false)
 			uptime:SetJustifyH ("LEFT")
 
 			apply:SetJustifyH ("CENTER")
@@ -2048,6 +2009,7 @@ function gump:CriaJanelaInfo()
 					line.Refresh:SetText (aura [5])
 
 					if (haveWA) then
+						line.WaButton:Enable()
 						line.WaButton:SetClickFunction (wa_button, aura.spellID, line.AuraType)
 					else
 						line.WaButton:Disable()
@@ -2098,6 +2060,10 @@ function gump:CriaJanelaInfo()
 		waLabel:SetPoint (headerOffsetsBuffs[5], -10)
 		create_titledesc_frame (waLabel.widget, Loc["create weak aura"])
 
+		local function scroll_auras(self, offset)
+			FauxScrollFrame_OnVerticalScroll(self, offset, self.LineHeight + 1, self.Refresh)
+		end
+
 		local buffScroll = DF:CreateScrollBox (frame, "$parentBuffUptimeScroll", scroll_buff_refresh, {}, scroll_width, scrollHeight, scroll_line_amount, scroll_line_height)
 		buffScroll:SetPoint ("TOPLEFT", frame, "TOPLEFT", 5, -30)
 		for i = 1, scroll_line_amount do
@@ -2105,6 +2071,7 @@ function gump:CriaJanelaInfo()
 			line.AuraType = "BUFF"
 		end
 		DF:ReskinSlider (buffScroll)
+		buffScroll:SetScript("OnVerticalScroll", scroll_auras)
 		tab.BuffScroll = buffScroll
 
 		--debuff scroll
@@ -2137,40 +2104,32 @@ function gump:CriaJanelaInfo()
 			line.AuraType = "DEBUFF"
 		end
 		DF:ReskinSlider (debuffScroll)
+		debuffScroll:SetScript("OnVerticalScroll", scroll_auras)
 
 		tab.DebuffScroll = debuffScroll
 	end
 
+	local function fill_auras(scroll, spells, combatTime)
+		local rows = {}
+		if spells and spells._ActorTable then
+			for id, spell in _pairs(spells._ActorTable) do
+				local name, _, icon = _GetSpellInfo(id)
+				local uptime = spell.uptime or 0
+				rows[#rows+1] = {icon, name, uptime, spell.appliedamt or 0, spell.refreshamt or 0, info.Percent(uptime, combatTime), spellID = id}
+			end
+		end
+		_table_sort(rows, _detalhes.Sort3)
+		scroll:SetData(rows)
+		_G[scroll:GetName() .. "ScrollBar"]:SetValue(0)
+		FauxScrollFrame_SetOffset(scroll, 0)
+		scroll:Refresh()
+	end
+
 	local auras_tab_fill = function (tab, player, combat)
-
-		local miscActor = combat:GetActor (4, player:name())
-		local combatTime = combat:GetCombatTime()
-
-		do --buffs
-			local newAuraTable = {}
-			if (miscActor and miscActor.buff_uptime_spells) then
-				for spellID, spellObject in _pairs (miscActor.buff_uptime_spells._ActorTable) do
-					local spellName, _, spellIcon = _GetSpellInfo (spellID)
-					newAuraTable[#newAuraTable+1] = {spellIcon, spellName, spellObject.uptime, spellObject.appliedamt, spellObject.refreshamt, spellObject.uptime/combatTime*100, spellID = spellID}
-				end
-			end
-			_table_sort (newAuraTable, _detalhes.Sort3)
-			tab.BuffScroll:SetData (newAuraTable)
-			tab.BuffScroll:Refresh()
-		end
-
-		do --debuffs
-			local newAuraTable = {}
-			if (miscActor and miscActor.debuff_uptime_spells) then
-				for spellID, spellObject in _pairs (miscActor.debuff_uptime_spells._ActorTable) do
-					local spellName, _, spellIcon = _GetSpellInfo (spellID)
-					newAuraTable[#newAuraTable+1] = {spellIcon, spellName, spellObject.uptime, spellObject.appliedamt, spellObject.refreshamt, spellObject.uptime/combatTime*100, spellID = spellID}
-				end
-			end
-			_table_sort (newAuraTable, _detalhes.Sort3)
-			tab.DebuffScroll:SetData (newAuraTable)
-			tab.DebuffScroll:Refresh()
-		end
+		local misc = combat:GetActor(4, player.nome)
+		local duration = combat:GetCombatTime()
+		fill_auras(tab.BuffScroll, misc and misc.buff_uptime_spells, duration)
+		fill_auras(tab.DebuffScroll, misc and misc.debuff_uptime_spells, duration)
 	end
 
 	local iconTableAuras = {
@@ -2201,8 +2160,8 @@ function gump:CriaJanelaInfo()
 		local target_texture = [[Interface\Icons\Ability_Hunter_SniperShot]]
 		local empty_text = ""
 
-		local plus = red .. "-"
-		local minor = green .. "+"
+		local negative = red .. "-"
+		local positive = green .. "+"
 
 		local bar_color = {.5, .5, .5, .4} -- bar of the second and 3rd player
 		local bar_color_on_enter = {.9, .9, .9, .9}
@@ -2211,9 +2170,10 @@ function gump:CriaJanelaInfo()
 		local frame_backdrop_color = {0, 0, 0, 0.35}
 		local frame_backdrop_border_color = {0, 0, 0, 0}
 
-		local spell_compare_frame_width = {298, 225, 226}
-		local spell_compare_frame_height = 200
-		local target_compare_frame_height = 142
+		local spell_compare_frame_width = {284, 273, 273}
+		local spellBars, targetBars = 15, 12
+		local spell_compare_frame_height = spellBars * 15 + 14
+		local target_compare_frame_height = targetBars * 15 + 14
 
 		local faction_spells = {
 			[31803] = 53742, [53742] = 31803,
@@ -2227,7 +2187,6 @@ function gump:CriaJanelaInfo()
 
 		local xLocation = 2
 		local yLocation = -20
-		local targetBars = 9
 
 		local clear_compare_bar = function (bar)
 			local data = bar [3]
@@ -2241,706 +2200,373 @@ function gump:CriaJanelaInfo()
 			bar [2]:SetBackdropColor (1, 1, 1, 0)
 		end
 
-		local percent_diff = function (value, base)
-			if (base <= 0) then
-				return value > 0 and 999 or 0
-			end
-			local percent = _math_floor ((value - base) / base * 100)
-			if (percent > 999) then
-				return "" .. 999
-			end
-			return percent
+		local function difference(first, other)
+			if not first or not other then return "-" end
+			if first == other then return "0%" end
+			if other <= 0 then return "-" end
+			local delta = (first - other) * 100 / other
+			local value = _math_floor(math.abs(delta) + 0.5)
+			if value == 0 then return "0%" end
+			if value > 999 then return "|c" .. green .. ">999%|r" end
+			return "|c" .. (delta > 0 and positive or negative) .. value .. "%|r"
 		end
 
-		local sorted_targets = function (actor)
-			local pool = {}
-			for target_name, amount in _pairs (actor.targets) do
-				pool [#pool+1] = {target_name, amount}
-			end
-			_table_sort (pool, _detalhes.Sort2)
-			return pool
+		local function sort_comparison(a, b)
+			if a[2] ~= b[2] then return a[2] > b[2] end
+			if a[1] == b[1] then return (a[3] or "") < (b[3] or "") end
+			if _type(a[1]) == _type(b[1]) then return a[1] < b[1] end
+			return tostring(a[1]) < tostring(b[1])
 		end
 
-		local function target_index_map (player)
-			if (player) then
-				local map = {}
-				for index, target in _ipairs (sorted_targets (player)) do
-					map [target[1]] = index
+		local function spell_ranks(rows)
+			local ranks = {}
+			for index, row in _ipairs(rows) do
+				local source = row[3] or false
+				local spells = ranks[source]
+				if not spells then
+					spells = {}
+					ranks[source] = spells
 				end
-				return map
+				spells[row[1]] = index
 			end
+			return ranks
 		end
 
-		local fill_compare_target_bar = function (bar, other_player, other_pool, target_name, amount)
-			local target_index = other_pool and other_pool [target_name]
-			local total = target_index and other_player.targets [target_name]
-
-			if (not total) then
-				clear_compare_bar (bar)
-				return
-			end
-
-			bar [1]:SetTexture (target_texture)
-			bar [1]:SetDesaturated (true)
-			bar [1]:SetAlpha (.7)
-
-			bar [2].lefttext:SetText (target_index .. ". " .. target_name)
-			bar [2].lefttext:SetTextColor (1, 1, 1, 1)
-			bar [2].righttext2:SetText (_detalhes:ToK2Min (total))
-			if (amount > total) then
-				bar [2].righttext:SetText (" |c" .. minor .. percent_diff (amount, total) .. "%|r")
-			else
-				bar [2].righttext:SetText (" |c" .. plus .. percent_diff (total, amount) .. "%|r")
-			end
-			bar [2]:SetValue (100)
-
-			bar [3][1] = other_player.nome
-			bar [3][2] = target_name
-			bar [3][3] = total
-			bar [3][4] = other_player
+		local function matching_rank(ranks, mainRanks, row)
+			local source = row[3] or false
+			local spells = ranks[source]
+			if not spells then return end
+			local id = row[1]
+			if spells[id] then return spells[id] end
+			local other = faction_spells[id]
+			if other and not mainRanks[source][other] then return spells[other] end
 		end
 
-		local fill_compare_targets = function (self, player, other_players, target_pool)
-
-			local offset = FauxScrollFrame_GetOffset (self)
-
-			local frame2 = DetailsPlayerComparisonTarget2
-			local frame3 = DetailsPlayerComparisonTarget3
-
-
-			if (not target_pool [1]) then
-				for i = 1, targetBars do
-					local bar = self.bars [i]
-					local bar_2 = frame2.bars [i]
-					local bar_3 = frame3.bars [i]
-
-					clear_compare_bar (bar)
-					clear_compare_bar (bar_2)
-					clear_compare_bar (bar_3)
-				end
-
-				return
-			end
-
-			local top = target_pool [1] [2]
-
-			local player_2 = other_players [1]
-			local player_2_target_pool = target_index_map (player_2)
-
-			local player_3 = other_players [2]
-			local player_3_target_pool = target_index_map (player_3)
-
-			for i = 1, targetBars do
-				local bar = self.bars [i]
-				local bar_2 = frame2.bars [i]
-				local bar_3 = frame3.bars [i]
-
-				local index = i + offset
-				local data = target_pool [index]
-
-				if (data) then --[name] [total]
-
-					local target_name = data [1]
-
-					bar [1]:SetTexture (target_texture)
-					bar [1]:SetDesaturated (true)
-					bar [1]:SetAlpha (.7)
-
-					bar [2].lefttext:SetText (index .. ". " .. target_name)
-					bar [2].lefttext:SetTextColor (1, 1, 1, 1)
-					bar [2].righttext:SetText (_detalhes:ToK2Min (data [2])) -- .. " (" .. _math_floor (data [2] / total * 100) .. "%)"
-					bar [2]:SetValue (info.Percent (data [2], top))
-					--bar [2]:SetValue (100)
-					bar [3][1] = player.nome --name
-					bar [3][2] = target_name
-					bar [3][3] = data [2] --total
-					bar [3][4] = player
-
-					fill_compare_target_bar (bar_2, player_2, player_2_target_pool, target_name, data [2])
-					fill_compare_target_bar (bar_3, player_3, player_3_target_pool, target_name, data [2])
-
-				else
-					clear_compare_bar (bar)
-					clear_compare_bar (bar_2)
-					clear_compare_bar (bar_3)
+		local function collect_spells(rows, actor, key, pet)
+			local spells = actor and actor.spells and actor.spells._ActorTable
+			if not spells then return end
+			for id, spell in _pairs(spells) do
+				local amount = spell[key] or 0
+				if key == "total" or amount > 0 then
+					rows[#rows+1] = {id, amount, pet, spell, actor.nome}
 				end
 			end
-
 		end
 
-		local sorted_spells_with_pets = function (actor, container)
-			local spells_sorted = {}
-			for spellid, spelltable in _pairs (actor.spells._ActorTable) do
-				spells_sorted [#spells_sorted+1] = {spelltable, spelltable.total}
-			end
-			for petIndex, petName in _ipairs (actor:Pets()) do
-				local petActor = container:PegarCombatente (nil, petName)
-				if (petActor) then
-					for _spellid, _skill in _pairs (petActor:GetActorSpells()) do
-						spells_sorted [#spells_sorted+1] = {_skill, _skill.total, petName}
+		local function comparison_column(actor, tab)
+			local spells, targets, ranks = {}, {}, {}
+			collect_spells(spells, actor, tab.spellKey)
+			if actor.pets then
+				for _, name in _ipairs(actor.pets) do
+					local pet = tab.combat(actor.tipo, name)
+					if pet and pet ~= actor then
+						collect_spells(spells, pet, tab.spellKey, (name:gsub(" <.*", "")))
 					end
 				end
 			end
-			_table_sort (spells_sorted, _detalhes.Sort2)
-			return spells_sorted
+			for name, amount in _pairs(actor[tab.targetKey] or {}) do
+				targets[#targets+1] = {name, amount}
+			end
+			_table_sort(spells, sort_comparison)
+			_table_sort(targets, sort_comparison)
+			for index, row in _ipairs(targets) do ranks[row[1]] = index end
+			local factor = 1
+			if info.sub_atributo == 2 then
+				local seconds = info.GetActorTime(actor, info.instancia) or 0
+				factor = seconds > 0 and 1 / seconds or 0
+			end
+			return {actor = actor, spells = spells, targets = targets, factor = factor,
+				lastEvent = actor.last_event, total = actor[tab.totalKey],
+				spellRanks = spell_ranks(spells), targetRanks = ranks}
 		end
 
-		local spell_index_map = function (spells_sorted)
-			local map = {}
-			for index, spelltable in _ipairs (spells_sorted) do
-				map [spelltable[1]] = index
-			end
-			return map
+		local function spell_label(row)
+			local name, _, icon = _GetSpellInfo(row[1])
+			if row[3] then name = name .. " (|cFFCCBBBB" .. row[3] .. "|r)" end
+			return name, icon
 		end
 
-		local fill_compare_spell_bar = function (bar, other_player, other_spell_info, data, spellid, name, icon, petName, container)
-			local source = other_player
-			if (petName and other_player) then
-				source = nil
-				local shortName = petName:gsub (" <.*", "")
-				for _, otherPetName in _ipairs (other_player:Pets()) do
-					if (otherPetName:gsub (" <.*", "") == shortName) then
-						source = container:PegarCombatente (nil, otherPetName)
-						if (source) then
-							name = name .. " (|cFFCCBBBB" .. shortName .. "|r)"
-							break
-						end
-					end
-				end
-			end
-			local spells = source and source.spells._ActorTable
-			local spell = spells and (spells [spellid] or spells [faction_spells [spellid]])
-
-			bar [3][4] = spell and spell.id
-			if (not spell) then
-				return clear_compare_bar (bar)
-			end
-			bar [3][5] = source.nome
-
-			bar [1]:SetTexture (spell.id == spellid and icon or select (3, _GetSpellInfo (spell.id)))
-			bar [1]:SetTexCoord (unpack (IconTexCoord))
-			bar [2].lefttext:SetText (other_spell_info [spell] .. ". " .. (spell.id == spellid and name or _GetSpellInfo (spell.id)))
-			bar [2].lefttext:SetTextColor (1, 1, 1, 1)
-			bar [2]:SetStatusBarColor (unpack (bar_color))
-			bar [2]:SetBackdropColor (1, 1, 1, 0.1)
-
-			if (data [2] > spell.total and spell.total > 0) then
-				bar [2].righttext2:SetText (_detalhes:ToK2Min (spell.total))
-				bar [2].righttext:SetText (" |c" .. minor .. percent_diff (data [2], spell.total) .. "%|r")
-			elseif (data [2] <= spell.total and data [2] > 0) then
-				bar [2].righttext2:SetText (_detalhes:ToK2Min (spell.total))
-				bar [2].righttext:SetText (" |c" .. plus .. percent_diff (spell.total, data [2]) .. "%|r")
+		local function show_amount(bar, amount, first, top)
+			if first then
+				bar.righttext2:SetText(_detalhes:ToK2Min(amount))
+				bar.righttext:SetText(difference(first, amount))
 			else
-				bar [2].righttext2:SetText ("0")
-				bar [2].righttext:SetText ("+0%")
+				bar.righttext:SetText(_detalhes:ToK2Min(amount))
 			end
-
-			bar [2]:SetValue (100)
-			bar [3][1] = spell.counter
-			bar [3][2] = spell.counter > 0 and spell.total / spell.counter or 0
-			bar [3][3] = _math_floor (info.Percent (spell.c_amt, spell.counter))
+			bar:SetValue(info.Percent(amount, top))
 		end
 
-		local fill_compare_actors = function (self, player, other_players)
-
-			local container = info.instancia.showing [player.tipo]
-			local spells_sorted = sorted_spells_with_pets (player, container)
-			self.tab.spells_amt = #spells_sorted
-			FauxScrollFrame_Update (self, #spells_sorted, 12, 14)
-			self:Show()
-			self.player = player:Name()
-			local offset = FauxScrollFrame_GetOffset (self)
-
-			local top = spells_sorted [1] and spells_sorted [1] [2] or 0
-
-			local frame2 = DetailsPlayerComparisonBox2
-			local frame3 = DetailsPlayerComparisonBox3
-
-			local player_2, player_3 = other_players [1], other_players [2]
-			local player_2_spell_info, player_3_spell_info
-
-			if (player_2) then
-				frame2.player = player_2:Name()
-				player_2_spell_info = spell_index_map (sorted_spells_with_pets (player_2, container))
-				frame2.NoPLayersToShow:Hide()
+		local function reset_color(status, column)
+			if column == 1 then
+				status:SetStatusBarColor(.5, .5, .5, 1)
 			else
-				frame2.NoPLayersToShow:Show()
-				frame2.player = nil
+				status:SetStatusBarColor(_unpack(bar_color))
 			end
+		end
 
-			if (player_3) then
-				frame3.player = player_3:Name()
-				player_3_spell_info = spell_index_map (sorted_spells_with_pets (player_3, container))
-				frame3.NoPLayersToShow:Hide()
+		local function render_comparison_row(bar, column, row, rank, first, top, target, number)
+			if not row then return clear_compare_bar(bar) end
+			local texture, status, data = bar[1], bar[2], bar[3]
+			local name
+			if target then
+				name = row[1]
+				texture:SetTexture(target_texture)
+				texture:SetDesaturated(true)
+				texture:SetAlpha(.7)
+				data[1], data[2], data[3], data[4] = column.actor.nome, name, row[2], column.actor
 			else
-				frame3.player = nil
-				frame3.NoPLayersToShow:Show()
+				local icon
+				name, icon = spell_label(row)
+				texture:SetTexture(icon)
+				texture:SetTexCoord(_unpack(IconTexCoord))
+				local spell = row[4]
+				local hits = spell.counter or 0
+				data[1] = hits
+				data[2] = hits > 0 and row[2] / hits or 0
+				data[3] = _math_floor(info.Percent(spell.c_amt or 0, hits))
+				data[4], data[5] = row[1], row[5]
 			end
+			status.lefttext:SetText(rank .. ". " .. name)
+			status.lefttext:SetTextColor(1, 1, 1, 1)
+			status:SetBackdropColor(1, 1, 1, 0.1)
+			reset_color(status, number)
+			show_amount(status, row[2] * column.factor, first, top * column.factor)
+		end
 
-			for i = 1, 12 do
-				local bar = self.bars [i]
-				local index = i + offset
+		local function hide_comparison(frames)
+			local hovered = frames[1].hovered
+			frames[1].hovered = nil
+			for n, frame in _ipairs(frames) do
+				frame.tooltip:Hide()
+				if hovered then reset_color(frame.bars[hovered.index][2], n) end
+			end
+		end
 
-				--main player spells
-				local data = spells_sorted [index]
-
-				if (data) then --if exists
-
-					--main player - seta no primeiro box
-						local spellid = data [1].id
-						local name, _, icon = _GetSpellInfo (spellid)
-						local petName = data [3]
-
-						bar [1]:SetTexture (icon) --bar[1] = spellicon bar[2] = statusbar
-						bar [1]:SetTexCoord (unpack (IconTexCoord)) --bar[1] = spellicon bar[2] = statusbar
-
-						bar [2]:SetBackdropColor (1, 1, 1, 0.1)
-
-						if (petName) then
-							bar [2].lefttext:SetText (index .. ". " .. name .. " (|cFFCCBBBB" .. petName:gsub (" <.*", "") .. "|r)")
+		local function refresh_rows(self)
+			local columns = self.tab.columns
+			local frames, target = self.columns, self.isTarget
+			local key = target and "targets" or "spells"
+			local main = columns[1]
+			local rows = main[key]
+			local count = #self.bars
+			local offset = math.min(math.max(0, #rows - count), FauxScrollFrame_GetOffset(self))
+			local hovered = self.hovered
+			hide_comparison(frames)
+			for n, frame in _ipairs(frames) do
+				local column = columns[n]
+				local list = column and column[key]
+				local top = list and list[1] and list[1][2] or 0
+				for i = 1, count do
+					local index = i + offset
+					local base = rows[index]
+					local rank, first
+					if base and column then
+						if n == 1 then
+							rank = index
 						else
-							bar [2].lefttext:SetText (index .. ". " .. name)
+							first = base[2] * main.factor
+							if target then
+								rank = column.targetRanks[base[1]]
+							else
+								rank = matching_rank(column.spellRanks, main.spellRanks, base)
+							end
 						end
-						bar [2].lefttext:SetTextColor (1, 1, 1, 1)
-						bar [2].righttext:SetText (_detalhes:ToK2Min (data [2])) -- .. " (" .. _math_floor (data [2] / total * 100) .. "%)"
-						bar [2]:SetValue (info.Percent (data [2], top))
-						--bar [2]:SetValue (100)
-						bar [3][1] = data [1].counter --tooltip hits
-						bar [3][2] = data [1].counter > 0 and data [2] / data [1].counter or 0 --tooltip average
-						bar [3][3] = _math_floor (info.Percent (data [1].c_amt, data [1].counter)) --tooltip critical
-						bar [3][4] = spellid
-						bar [3][5] = petName or self.player
-
-					fill_compare_spell_bar (frame2.bars [i], player_2, player_2_spell_info, data, spellid, name, icon, petName, container)
-					fill_compare_spell_bar (frame3.bars [i], player_3, player_3_spell_info, data, spellid, name, icon, petName, container)
-				else
-					clear_compare_bar (bar)
-					local bar_2 = frame2.bars [i]
-					clear_compare_bar (bar_2)
-					local bar_3 = frame3.bars [i]
-					clear_compare_bar (bar_3)
+					end
+					render_comparison_row(frame.bars[i], column, rank and list[rank], rank, first, top, target, n)
 				end
-
 			end
-
+			if hovered and hovered:IsVisible() then hovered:GetScript("OnEnter")(hovered) end
 		end
 
-		local refresh_comparison_box = function (self)
-			--atualiza a scroll
-			fill_compare_actors (self, self.tab.player, self.tab.players)
+		local function update_list(frame, size, reset)
+			frame.updating = true
+			local offset = reset and 0 or math.min(FauxScrollFrame_GetOffset(frame), math.max(0, size - #frame.bars))
+			FauxScrollFrame_Update(frame, size, #frame.bars, 15)
+			_G[frame:GetName() .. "ScrollBar"]:SetValue(offset * 15)
+			FauxScrollFrame_SetOffset(frame, offset)
+			frame:Show()
+			frame.updating = nil
+			refresh_rows(frame)
 		end
 
-		local refresh_target_box = function (self)
-
-			local target_pool = sorted_targets (self.tab.player)
-
-			FauxScrollFrame_Update (self, #target_pool, targetBars, 14)
-			self:Show()
-
-			fill_compare_targets (self, self.tab.player, self.tab.players, target_pool)
+		local function compare_fill(tab, player, combat)
+			local boxes, targets = DetailsPlayerComparisonBox1, DetailsPlayerComparisonTarget1
+			local reset = tab.combat ~= combat or not tab.columns or tab.columns[1].actor ~= player or tab.mode ~= info.sub_atributo
+			tab.combat, tab.mode = combat, info.sub_atributo
+			tab.spellKey, tab.targetKey = "total", "targets"
+			local mode = player.tipo == 2 and "STRING_ATTRIBUTE_HEAL_DONE" or "STRING_ATTRIBUTE_DAMAGE_DONE"
+			if tab.mode == 2 then
+				mode = player.tipo == 2 and "STRING_ATTRIBUTE_HEAL_HPS" or "STRING_ATTRIBUTE_DAMAGE_DPS"
+			elseif player.tipo == 2 and tab.mode == 3 then
+				tab.spellKey, tab.targetKey, mode = "overheal", "targets_overheal", "STRING_ATTRIBUTE_HEAL_OVERHEAL"
+			elseif player.tipo == 2 and tab.mode == 6 then
+				tab.spellKey, tab.targetKey, mode = "totalabsorb", "targets_absorbs", "STRING_ABSORBED"
+			end
+			tab.totalKey = tab.spellKey == "overheal" and "totalover" or tab.spellKey
+			local columns = {comparison_column(player, tab)}
+			tab.columns = columns
+			tab.spells_amt = #columns[1].spells
+			local mainName = _detalhes:GetOnlyName(player.nome)
+			boxes.name_label:SetText(mainName)
+			boxes.name_label_percent:SetText(Loc[mode])
+			for n = 2, 3 do
+				local box = boxes.columns[n]
+				local actor = tab.players[n - 1]
+				if actor then columns[n] = comparison_column(actor, tab) end
+				box.player = actor and actor.nome
+				box.name_label:SetText(actor and _detalhes:GetOnlyName(actor.nome) or "")
+				box.name_label_percent:SetText(actor and mainName .. " %" or "")
+				if actor then box.NoPLayersToShow:Hide() else box.NoPLayersToShow:Show() end
+			end
+			boxes.player = player.nome
+			update_list(boxes, tab.spells_amt, reset)
+			update_list(targets, #columns[1].targets, reset)
 		end
 
-		local compare_fill = function (tab, player, combat)
-			local players_to_compare = tab.players
-
-			local defaultPlayerName = _detalhes:GetOnlyName (player:Name())
-			DetailsPlayerComparisonBox1.name_label:SetText (defaultPlayerName)
-
-			local label2 = _G ["DetailsPlayerComparisonBox2"].name_label
-			local label3 = _G ["DetailsPlayerComparisonBox3"].name_label
-
-			local label2_percent = _G ["DetailsPlayerComparisonBox2"].name_label_percent
-			local label3_percent = _G ["DetailsPlayerComparisonBox3"].name_label_percent
-
-			if (players_to_compare [1]) then
-				local playerName = _detalhes:GetOnlyName (players_to_compare [1]:Name())
-				label2:SetText (playerName)
-				label2_percent:SetText (defaultPlayerName .. " %")
-			else
-				label2:SetText ("")
-				label2_percent:SetText ("")
+		local function refresh_changed(tab)
+			for _, column in _ipairs(tab.columns) do
+				local actor = column.actor
+				if column.total ~= actor[tab.totalKey] or column.lastEvent ~= actor.last_event then
+					compare_fill(tab, tab.player, tab.combat)
+					return true
+				end
 			end
-			if (players_to_compare [2]) then
-				local playerName = _detalhes:GetOnlyName (players_to_compare [2]:Name())
-				label3:SetText (playerName)
-				label3_percent:SetText (defaultPlayerName .. " %")
-			else
-				label3:SetText ("")
-				label3_percent:SetText ("")
+		end
+
+		local function scroll_rows(self)
+			if not self.updating and self.tab.columns and not refresh_changed(self.tab) then
+				refresh_rows(self)
 			end
-
-			refresh_comparison_box (DetailsPlayerComparisonBox1)
-			refresh_target_box (DetailsPlayerComparisonTarget1)
-
 		end
 
 		local targetSkills = {{}, {}, {}}
 
-		local function target_skills (actor, target_name, column)
-			return info.GetTargetSpells (actor, target_name, info.instancia.showing, "spells", "targets", targetSkills [column])
+		local function place_tooltip(frame, status, height)
+			local tip = frame.tooltip
+			local scale = status:GetEffectiveScale() / UIParent:GetEffectiveScale()
+			tip:SetScale(math.min(scale, (UIParent:GetHeight() - 12) / height))
+			tip:SetHeight(height)
+			tip:ClearAllPoints()
+			tip:SetPoint("BOTTOMLEFT", status, "TOPLEFT", -18, 5)
+			tip:Show()
 		end
 
-		local fill_target_tooltip_row = function (tooltip, index, spell, other_skills, name, icon)
-			local bar = tooltip.bars [index] or tooltip:CreateBar (index)
-			for this_index, this_spell in _ipairs (other_skills) do
-				if (spell [1] == this_spell [1] and spell [3] == this_spell [3]) then
-					bar [1]:SetTexture (icon)
-					bar [1]:SetTexCoord (unpack (IconTexCoord))
-					bar [2].lefttext:SetText (this_index .. ". " .. name)
-					bar [2].bg:Show()
-					bar [2].righttext2:SetText (_detalhes:ToK2Min (this_spell [2]))
-					if (spell [2] > this_spell [2]) then
-						bar [2].righttext:SetText (" |c" .. minor .. percent_diff (spell [2], this_spell [2]) .. "%|r")
+		local function start_hover(self, group)
+			local data = self:GetParent().bars[self.index][3]
+			if group.hovered then hide_comparison(group.columns) end
+			if not group.tab.columns then return end
+			refresh_changed(group.tab)
+			if not data[4] then return end
+			group.hovered = self
+			return group.tab
+		end
+
+		local function on_enter_target(self)
+			local group = DetailsPlayerComparisonTarget1
+			local tab = start_hover(self, group)
+			if not tab then return end
+			local target = group.bars[self.index][3][2]
+			local main, mainRanks
+			for n, column in _ipairs(tab.columns) do
+				local frame = group.columns[n]
+				local row = frame.bars[self.index]
+				local actor = row[3][4]
+				if actor then
+					local skills = info.GetTargetSpells(actor, target, tab.combat, "spells", tab.targetKey, targetSkills[n])
+					local ranks = spell_ranks(skills)
+					if n == 1 then
+						if #skills == 0 then return end
+						main, mainRanks = skills, ranks
+						row[2]:SetStatusBarColor(1, 1, 1, 1)
 					else
-						bar [2].righttext:SetText (" |c" .. plus .. percent_diff (this_spell [2], spell [2]) .. "%|r")
+						row[2]:SetStatusBarColor(_unpack(bar_color_on_enter))
 					end
-					bar [2]:SetValue (100)
-					return true
-				end
-			end
-			bar [1]:SetTexture (nil)
-			bar [2].lefttext:SetText ("")
-			bar [2].righttext:SetText ("")
-			bar [2].righttext2:SetText ("")
-			bar [2].bg:Hide()
-		end
-
-		local on_enter_target = function (self)
-
-			local frame1 = DetailsPlayerComparisonTarget1
-			local frame2 = DetailsPlayerComparisonTarget2
-			local frame3 = DetailsPlayerComparisonTarget3
-
-			local bar1 = frame1.bars [self.index]
-			local bar2 = frame2.bars [self.index]
-			local bar3 = frame3.bars [self.index]
-
-			local player_1 = bar1 [3] [4]
-			if (not player_1) then
-				return
-			end
-			local player_2 = bar2 [3] [4]
-			local player_3 = bar3 [3] [4]
-
-			local target_name = bar1 [3] [2]
-
-			frame1.tooltip:SetPoint ("BOTTOMLEFT", bar1[2], "TOPLEFT", -18, 5)
-			frame2.tooltip:SetPoint ("BOTTOMLEFT", bar2[2], "TOPLEFT", -18, 5)
-			frame3.tooltip:SetPoint ("BOTTOMLEFT", bar3[2], "TOPLEFT", -18, 5)
-
-
-			local player_1_skills = target_skills (player_1, target_name, 1)
-			if (#player_1_skills == 0) then
-				return
-			end
-			local player_1_top = player_1_skills [1] and player_1_skills [1][2] or 0
-			bar1 [2]:SetStatusBarColor (1, 1, 1, 1)
-
-			local player_2_skills = player_2 and target_skills (player_2, target_name, 2)
-			if (player_2) then
-				bar2 [2]:SetStatusBarColor (unpack (bar_color_on_enter))
-			end
-
-			local player_3_skills = player_3 and target_skills (player_3, target_name, 3)
-			if (player_3) then
-				bar3 [2]:SetStatusBarColor (unpack (bar_color_on_enter))
-			end
-
-			-- build tooltip
-			frame1.tooltip:Reset()
-			frame2.tooltip:Reset()
-			frame3.tooltip:Reset()
-
-			frame1.tooltip:Show()
-			frame2.tooltip:Show()
-			frame3.tooltip:Show()
-
-			local frame2_gotresults = false
-			local frame3_gotresults = false
-
-			for index, spell in _ipairs (player_1_skills) do
-				local bar = frame1.tooltip.bars [index]
-				if (not bar) then
-					bar = frame1.tooltip:CreateBar()
-				end
-
-				local name, _, icon = _GetSpellInfo (spell[1])
-				if (spell[3]) then
-					name = name .. " (" .. spell[3] .. ")"
-				end
-				bar [1]:SetTexture (icon)
-				bar [1]:SetTexCoord (unpack (IconTexCoord)) --bar[1] = spellicon bar[2] = statusbar
-				bar [2].lefttext:SetText (index .. ". " .. name)
-				bar [2].righttext:SetText (_detalhes:ToK2Min (spell [2]))
-				bar [2]:SetValue (spell [2]/player_1_top*100)
-				--bar [2]:SetValue (100)
-				bar [2].bg:Show()
-
-				if (player_2 and fill_target_tooltip_row (frame2.tooltip, index, spell, player_2_skills, name, icon)) then
-					frame2_gotresults = true
-				end
-
-				if (player_3 and fill_target_tooltip_row (frame3.tooltip, index, spell, player_3_skills, name, icon)) then
-					frame3_gotresults = true
-				end
-
-			end
-
-			frame1.tooltip:SetHeight ( (#player_1_skills*15) + 2)
-			frame2.tooltip:SetHeight ( (#player_1_skills*15) + 2)
-			frame3.tooltip:SetHeight ( (#player_1_skills*15) + 2)
-
-			if (not frame2_gotresults) then
-				frame2.tooltip:Hide()
-			end
-			if (not frame3_gotresults) then
-				frame3.tooltip:Hide()
-			end
-
-		end
-
-		local leave_compare_bars = function (index, frame1, frame2, frame3)
-			frame1.bars [index][2]:SetStatusBarColor (.5, .5, .5, 1)
-			frame2.bars [index][2]:SetStatusBarColor (unpack (bar_color))
-			frame3.bars [index][2]:SetStatusBarColor (unpack (bar_color))
-			frame1.tooltip:Hide()
-			frame2.tooltip:Hide()
-			frame3.tooltip:Hide()
-		end
-
-		local on_leave_target = function (self)
-			leave_compare_bars (self.index, DetailsPlayerComparisonTarget1, DetailsPlayerComparisonTarget2, DetailsPlayerComparisonTarget3)
-		end
-
-		local fill_compare_tooltip = function (frame, bar, player_misc, spellid, hits, average, critical, player1_uptime, player1_casts)
-			local tooltip = frame.tooltip
-			local data = bar [3]
-			local COMPARE_UNKNOWNDATA = "-"
-
-			bar [2]:SetStatusBarColor (unpack (bar_color_on_enter))
-			bar [2].icon:SetTexCoord (.1, .9, .1, .9)
-
-			tooltip.hits_label3:SetText (data [1])
-			if (hits > data [1]) then
-				tooltip.hits_label2:SetText (" |c" .. minor .. percent_diff (hits, data [1]) .. "%|r")
-			else
-				tooltip.hits_label2:SetText (" |c" .. plus .. percent_diff (data [1], hits) .. "%|r")
-			end
-
-			tooltip.average_label3:SetText (_detalhes:ToK2Min (data [2]))
-			if (average > data [2]) then
-				tooltip.average_label2:SetText (" |c" .. minor .. percent_diff (average, data [2]) .. "%|r")
-			else
-				tooltip.average_label2:SetText (" |c" .. plus .. percent_diff (data [2], average) .. "%|r")
-			end
-
-			tooltip.crit_label3:SetText (data [3] .. "%")
-			if (critical > data [3]) then
-				tooltip.crit_label2:SetText (" |c" .. minor .. percent_diff (critical, data [3]) .. "%|r")
-			else
-				local down = _math_floor ((data [3] - critical) / math.max (critical, 0.1) * 100)
-				if (down > 999) then
-					down = "" .. 999
-				end
-				tooltip.crit_label2:SetText (" |c" .. plus .. down .. "%|r")
-			end
-
-			if (not player_misc) then
-				tooltip.casts_label3:SetText (COMPARE_UNKNOWNDATA)
-				tooltip.casts_label2:SetText (COMPARE_UNKNOWNDATA)
-				tooltip.uptime_label3:SetText (COMPARE_UNKNOWNDATA)
-				tooltip.uptime_label2:SetText (COMPARE_UNKNOWNDATA)
-				return tooltip:Show()
-			end
-
-			local this_spellid = data [4] or spellid
-
-			local spell = player_misc.debuff_uptime_spells and player_misc.debuff_uptime_spells._ActorTable and player_misc.debuff_uptime_spells._ActorTable [this_spellid]
-			if (spell and spell.uptime) then
-				tooltip.uptime_label3:SetText (_math_floor (spell.uptime/60) .. "m" .. _math_floor (spell.uptime%60) .. "s")
-				if (not player1_uptime) then
-					tooltip.uptime_label2:SetText ("0%|r")
-				elseif (player1_uptime > spell.uptime) then
-					tooltip.uptime_label2:SetText ("|c" .. minor .. percent_diff (player1_uptime, spell.uptime) .. "%|r")
-				else
-					tooltip.uptime_label2:SetText ("|c" .. plus .. percent_diff (spell.uptime, player1_uptime) .. "%|r")
-				end
-				_detalhes.gump:SetFontColor (tooltip.uptime_label3, "white")
-				_detalhes.gump:SetFontColor (tooltip.uptime_label2, "white")
-			else
-				tooltip.uptime_label3:SetText (COMPARE_UNKNOWNDATA)
-				tooltip.uptime_label2:SetText (COMPARE_UNKNOWNDATA)
-				_detalhes.gump:SetFontColor (tooltip.uptime_label3, "gray")
-				_detalhes.gump:SetFontColor (tooltip.uptime_label2, "gray")
-			end
-
-			local amt_casts = player_misc.spell_cast and player_misc.spell_cast [this_spellid]
-			if (not amt_casts) then
-				local spellname = GetSpellInfo (this_spellid)
-				for casted_spellid, amount in _pairs (player_misc.spell_cast or {}) do
-					if (spellname and GetSpellInfo (casted_spellid) == spellname) then
-						amt_casts = amount
-						break
-					end
-				end
-			end
-
-			if (amt_casts) then
-				tooltip.casts_label3:SetText (amt_casts)
-				if (not player1_casts) then
-					tooltip.casts_label2:SetText (COMPARE_UNKNOWNDATA)
-				elseif (player1_casts > amt_casts) then
-					tooltip.casts_label2:SetText (" |c" .. minor .. percent_diff (player1_casts, amt_casts) .. "%|r")
-				else
-					tooltip.casts_label2:SetText (" |c" .. plus .. percent_diff (amt_casts, player1_casts) .. "%|r")
-				end
-				_detalhes.gump:SetFontColor (tooltip.casts_label3, "white")
-				_detalhes.gump:SetFontColor (tooltip.casts_label2, "white")
-			else
-				tooltip.casts_label3:SetText ("?")
-				tooltip.casts_label2:SetText ("?")
-				_detalhes.gump:SetFontColor (tooltip.casts_label3, "gray")
-				_detalhes.gump:SetFontColor (tooltip.casts_label2, "gray")
-			end
-
-			tooltip:Show()
-		end
-
-		local on_enter = function (self)
-
-			local frame1 = DetailsPlayerComparisonBox1
-			local frame2 = DetailsPlayerComparisonBox2
-			local frame3 = DetailsPlayerComparisonBox3
-
-			local bar1 = frame1.bars [self.index]
-			local bar2 = frame2.bars [self.index]
-			local bar3 = frame3.bars [self.index]
-
-			frame1.tooltip:SetPoint ("BOTTOMLEFT", bar1[2], "TOPLEFT", -18, 5)
-			frame2.tooltip:SetPoint ("BOTTOMLEFT", bar2[2], "TOPLEFT", -18, 5)
-			frame3.tooltip:SetPoint ("BOTTOMLEFT", bar3[2], "TOPLEFT", -18, 5)
-
-			local spellid = bar1[3][4]
-			if (not spellid) then
-				return
-			end
-			local player1 = bar1[3][5]
-			local player2 = bar2[3][5]
-			local player3 = bar3[3][5]
-
-			local hits = bar1[3][1]
-			local average = bar1[3][2]
-			local critical = bar1[3][3]
-
-			local player1_misc = info.instancia.showing (4, player1)
-			local player2_misc = player2 and info.instancia.showing (4, player2)
-			local player3_misc = player3 and info.instancia.showing (4, player3)
-
-			local player1_uptime
-			local player1_casts
-
-			local COMPARE_FIRSTPLAYER_PERCENT = "100%"
-			local COMPARE_UNKNOWNDATA = "-"
-
-			if (bar1[2].righttext:GetText()) then
-				bar1[2]:SetStatusBarColor (1, 1, 1, 1)
-				bar1[2].icon:SetTexCoord (.1, .9, .1, .9)
-
-				frame1.tooltip.hits_label3:SetText (hits)
-				frame1.tooltip.average_label3:SetText (_detalhes:ToK2Min (average))
-				frame1.tooltip.crit_label3:SetText (critical .. "%")
-
-				--2 = far left text (percent comparison)
-				--3 = total in numbers
-
-				_detalhes.gump:SetFontColor (frame1.tooltip.hits_label2, "gray")
-				_detalhes.gump:SetFontColor (frame1.tooltip.average_label2, "gray")
-				_detalhes.gump:SetFontColor (frame1.tooltip.crit_label2, "gray")
-				_detalhes.gump:SetFontColor (frame1.tooltip.casts_label2, "gray")
-				_detalhes.gump:SetFontColor (frame1.tooltip.uptime_label2, "gray")
-
-				frame1.tooltip.hits_label2:SetText (COMPARE_FIRSTPLAYER_PERCENT)
-				frame1.tooltip.average_label2:SetText (COMPARE_FIRSTPLAYER_PERCENT)
-				frame1.tooltip.crit_label2:SetText (COMPARE_FIRSTPLAYER_PERCENT)
-
-				if (player1_misc) then
-
-					--uptime
-					local spell = player1_misc.debuff_uptime_spells and player1_misc.debuff_uptime_spells._ActorTable and player1_misc.debuff_uptime_spells._ActorTable [spellid]
-					if (spell) then
-						local minutos, segundos = _math_floor (spell.uptime/60), _math_floor (spell.uptime%60)
-						player1_uptime = spell.uptime
-						frame1.tooltip.uptime_label3:SetText (minutos .. "m" .. segundos .. "s")
-						frame1.tooltip.uptime_label2:SetText (COMPARE_FIRSTPLAYER_PERCENT)
-						_detalhes.gump:SetFontColor (frame1.tooltip.uptime_label2, "gray")
-						_detalhes.gump:SetFontColor (frame1.tooltip.uptime_label3, "white")
-					else
-						frame1.tooltip.uptime_label3:SetText (COMPARE_UNKNOWNDATA)
-						frame1.tooltip.uptime_label2:SetText (COMPARE_UNKNOWNDATA)
-						_detalhes.gump:SetFontColor (frame1.tooltip.uptime_label2, "gray")
-						_detalhes.gump:SetFontColor (frame1.tooltip.uptime_label3, "gray")
-					end
-
-					--total casts
-					local amt_casts = player1_misc.spell_cast and player1_misc.spell_cast [spellid]
-					if (amt_casts) then
-						frame1.tooltip.casts_label3:SetText (amt_casts)
-						frame1.tooltip.casts_label2:SetText (COMPARE_FIRSTPLAYER_PERCENT)
-
-						_detalhes.gump:SetFontColor (frame1.tooltip.casts_label3, "white")
-
-						player1_casts = amt_casts
-					else
-						local spellname = GetSpellInfo (spellid)
-						local extra_search_found
-						for casted_spellid, amount in _pairs (player1_misc.spell_cast or {}) do
-							local casted_spellname = GetSpellInfo (casted_spellid)
-							if (spellname and casted_spellname == spellname) then
-								frame1.tooltip.casts_label3:SetText (amount)
-								frame1.tooltip.casts_label2:SetText (COMPARE_FIRSTPLAYER_PERCENT)
-
-								_detalhes.gump:SetFontColor (frame1.tooltip.casts_label3, "white")
-
-								player1_casts = amount
-								extra_search_found = true
-								break
-							end
-						end
-
-						if (not extra_search_found) then
-							frame1.tooltip.casts_label3:SetText ("?")
-							frame1.tooltip.casts_label2:SetText ("?")
-
-							_detalhes.gump:SetFontColor (frame1.tooltip.casts_label3, "silver")
-							_detalhes.gump:SetFontColor (frame1.tooltip.casts_label2, "silver")
+					local tip = frame.tooltip
+					tip:Reset()
+					local used = false
+					for i, base in _ipairs(main) do
+						local rank = n == 1 and i or matching_rank(ranks, mainRanks, base)
+						if rank then
+							local skill = skills[rank]
+							local bar = tip.bars[i] or tip:CreateBar(i)
+							local name, icon = spell_label(skill)
+							bar[1]:SetTexture(icon)
+							bar[1]:SetTexCoord(_unpack(IconTexCoord))
+							bar[2].lefttext:SetText(rank .. ". " .. name)
+							bar[2].bg:Show()
+							show_amount(bar[2], skill[2] * column.factor, n > 1 and base[2] * tab.columns[1].factor, skills[1][2] * column.factor)
+							used = true
 						end
 					end
-				else
-					frame1.tooltip.uptime_label3:SetText (COMPARE_UNKNOWNDATA)
-					frame1.tooltip.uptime_label2:SetText (COMPARE_UNKNOWNDATA)
-					_detalhes.gump:SetFontColor (frame1.tooltip.uptime_label2, "gray")
-					_detalhes.gump:SetFontColor (frame1.tooltip.uptime_label3, "gray")
-
-					frame1.tooltip.casts_label3:SetText ("?")
-					frame1.tooltip.casts_label2:SetText ("?")
-					_detalhes.gump:SetFontColor (frame1.tooltip.casts_label3, "gray")
-					_detalhes.gump:SetFontColor (frame1.tooltip.casts_label2, "gray")
+					if used then place_tooltip(frame, row[2], #main * 15 + 2) end
 				end
-
-				frame1.tooltip:Show()
-			end
-
-			if (bar2[3][4]) then
-				fill_compare_tooltip (frame2, bar2, player2_misc, spellid, hits, average, critical, player1_uptime, player1_casts)
-			end
-
-			if (bar3[3][4]) then
-				fill_compare_tooltip (frame3, bar3, player3_misc, spellid, hits, average, critical, player1_uptime, player1_casts)
 			end
 		end
 
-		local on_leave = function (self)
-			leave_compare_bars (self.index, DetailsPlayerComparisonBox1, DetailsPlayerComparisonBox2, DetailsPlayerComparisonBox3)
+		local function on_leave_target(self)
+			local group = DetailsPlayerComparisonTarget1
+			if group.hovered == self then hide_comparison(group.columns) end
+		end
+
+		local function casts_and_uptime(tab, data)
+			local actor = tab.combat(4, data[5])
+			if not actor then return end
+			local spells = actor[tab.player.tipo == 2 and "buff_uptime_spells" or "debuff_uptime_spells"]
+			local spell = spells and spells._ActorTable and spells._ActorTable[data[4]]
+			local casts = actor.spell_cast
+			local count = casts and casts[data[4]]
+			if casts and not count then
+				local name = GetSpellInfo(data[4])
+				if name then
+					for id, amount in _pairs(casts) do
+						if GetSpellInfo(id) == name then count = (count or 0) + amount end
+					end
+				end
+			end
+			return count, spell and spell.uptime
+		end
+
+		local function tooltip_stat(tooltip, key, value, base, isMain, formatted)
+			local amount = tooltip[key .. "_label3"]
+			local percent = tooltip[key .. "_label2"]
+			amount:SetText(formatted or value or "-")
+			percent:SetText(isMain and (value and "100%" or "-") or difference(base, value))
+			gump:SetFontColor(amount, value and "white" or "gray")
+			gump:SetFontColor(percent, not isMain and base and value and "white" or "gray")
+		end
+
+		local function on_enter(self)
+			local group = DetailsPlayerComparisonBox1
+			local tab = start_hover(self, group)
+			if not tab then return end
+			local base = group.bars[self.index][3]
+			local mainCasts, mainUptime
+			for n, frame in _ipairs(group.columns) do
+				local row = frame.bars[self.index]
+				local data = row[3]
+				if data[4] then
+					local main = n == 1
+					local casts, uptime = casts_and_uptime(tab, data)
+					if main then
+						mainCasts, mainUptime = casts, uptime
+						row[2]:SetStatusBarColor(1, 1, 1, 1)
+					else
+						row[2]:SetStatusBarColor(_unpack(bar_color_on_enter))
+					end
+					local tip = frame.tooltip
+					tooltip_stat(tip, "hits", data[1], base[1], main)
+					tooltip_stat(tip, "average", data[2], base[2], main, _detalhes:ToK2Min(data[2]))
+					tooltip_stat(tip, "crit", data[3], base[3], main, data[3] .. "%")
+					tooltip_stat(tip, "casts", casts, mainCasts, main)
+					tooltip_stat(tip, "uptime", uptime, mainUptime, main, uptime and string.format("%d:%02d", uptime / 60, uptime % 60))
+					place_tooltip(frame, row[2], 77)
+				end
+			end
+		end
+
+		local function on_leave(self)
+			local group = DetailsPlayerComparisonBox1
+			if group.hovered == self then hide_comparison(group.columns) end
 		end
 
 		local compare_create = function (tab, frame)
@@ -2975,7 +2601,7 @@ function gump:CriaJanelaInfo()
 				bar:SetBackdropColor (1, 1, 1, 0.1)
 
 				bar:SetMinMaxValues (0, 100)
-				bar:SetValue (100)
+				bar:SetValue (0)
 				bar:SetHeight (14)
 				bar.icon = spellicon
 				bar.icon:SetTexCoord(0, 1, 0, 1)
@@ -2990,14 +2616,9 @@ function gump:CriaJanelaInfo()
 				bar.lefttext = create_bar_text (bar, "LEFT", 4)
 				bar.lefttext:SetNonSpaceWrap (true)
 				bar.lefttext:SetWordWrap (false)
-				if (main) then
-					bar.lefttext:SetWidth (180)
-				else
-					bar.lefttext:SetWidth (110)
-				end
-
 				bar.righttext = create_bar_text (bar, "RIGHT", -2)
 				bar.righttext2 = create_bar_text (bar, "RIGHT", -42)
+				bar.lefttext:SetPoint("RIGHT", main and bar.righttext or bar.righttext2, "LEFT", -4, 0)
 
 				parent.bars[#parent.bars+1] = {spellicon, bar, {0, 0, 0}}
 			end
@@ -3012,6 +2633,8 @@ function gump:CriaJanelaInfo()
 				tooltip:SetBackdropBorderColor (0, 0, 0, 1)
 				tooltip:SetSize (275, 77)
 				tooltip:SetFrameStrata ("tooltip")
+				tooltip:SetClampedToScreen(true)
+				tooltip:Hide()
 
 				local y = -3
 				local x_start = 2
@@ -3023,7 +2646,7 @@ function gump:CriaJanelaInfo()
 				background:SetPoint ("TOPLEFT", tooltip, "TOPLEFT", 0, 0)
 				background:SetPoint ("BOTTOMRIGHT", tooltip, "BOTTOMRIGHT", 0, 0)
 
-				local label_rows = {{"casts", "Применений:"}, {"hits", "Попаданий:"}, {"average", "Среднее:"}, {"crit", "Крит:"}, {"uptime", "Длительность:"}}
+				local label_rows = {{"casts", Loc["COMPARE_CASTS"]}, {"hits", Loc["COMPARE_HITS"]}, {"average", Loc["COMPARE_AVERAGE"]}, {"crit", Loc["COMPARE_CRIT"]}, {"uptime", Loc["COMPARE_UPTIME"]}}
 				for i, row in _ipairs (label_rows) do
 					local key, ypos = row [1], -2 - ((i-1) * 12) + (y * (i-1))
 
@@ -3071,6 +2694,8 @@ function gump:CriaJanelaInfo()
 				tooltip:SetBackdropBorderColor (0, 0, 0, 1)
 				tooltip:SetSize (175, 67)
 				tooltip:SetFrameStrata ("tooltip")
+				tooltip:SetClampedToScreen(true)
+				tooltip:Hide()
 				tooltip.bars = {}
 
 				_detalhes.gump:CreateBorder (tooltip)
@@ -3123,14 +2748,10 @@ function gump:CriaJanelaInfo()
 					bar.lefttext:SetNonSpaceWrap (true)
 					bar.lefttext:SetWordWrap (false)
 
-					if (name:find ("1")) then
-						bar.lefttext:SetWidth (110)
-					else
-						bar.lefttext:SetWidth (80)
-					end
-
 					bar.righttext = create_bar_text (bar, "RIGHT", -2)
-					bar.righttext2 = create_bar_text (bar, "RIGHT", -46)
+					bar.righttext2 = create_bar_text (bar, "RIGHT", -42)
+					local main = parent == DetailsPlayerComparisonTarget1.tooltip
+					bar.lefttext:SetPoint("RIGHT", main and bar.righttext or bar.righttext2, "LEFT", -4, 0)
 
 					local bg_line1 = bar:CreateTexture (nil, "artwork")
 					bg_line1:SetTexture ([[Interface\AddOns\Details\images\bar_background]])
@@ -3155,7 +2776,7 @@ function gump:CriaJanelaInfo()
 			end
 
 			local frame1 = CreateFrame ("scrollframe", "DetailsPlayerComparisonBox1", frame, "FauxScrollFrameTemplate")
-			frame1:SetScript ("OnVerticalScroll", function (self, offset) FauxScrollFrame_OnVerticalScroll (self, offset, 14, refresh_comparison_box) end)
+			frame1:SetScript ("OnVerticalScroll", function (self, offset) FauxScrollFrame_OnVerticalScroll (self, offset, 15, scroll_rows) end)
 			frame1:SetSize (spell_compare_frame_width[1], spell_compare_frame_height)
 			frame1:SetPoint ("TOPLEFT", frame, "TOPLEFT", xLocation, yLocation)
 			_detalhes.gump:ReskinSlider (frame1)
@@ -3176,15 +2797,21 @@ function gump:CriaJanelaInfo()
 			playername1:SetPoint ("BOTTOMLEFT", frame1, "TOPLEFT", 2, 0)
 			playername1:SetText ("Player 1")
 			frame1.name_label = playername1
+			frame1.name_label_percent = frame1:CreateFontString(nil, "overlay", "GameFontHighlightSmall")
+			frame1.name_label_percent:SetPoint("BOTTOMRIGHT", frame1, "TOPRIGHT", -2, 0)
+			frame1.name_label_percent:SetTextColor(.6, .6, .6)
+			playername1:SetPoint("RIGHT", frame1.name_label_percent, "LEFT", -5, 0)
+			playername1:SetJustifyH("LEFT")
+			playername1:SetWordWrap(false)
 
 			--criar as barras do frame1
-			for i = 1, 12 do
+			for i = 1, spellBars do
 				create_bar ("DetailsPlayerComparisonBox1Bar"..i, frame1, i, true)
 			end
 
 			--cria o box dos targets
 			local target1 = CreateFrame ("scrollframe", "DetailsPlayerComparisonTarget1", frame, "FauxScrollFrameTemplate")
-			target1:SetScript ("OnVerticalScroll", function (self, offset) FauxScrollFrame_OnVerticalScroll (self, offset, 14, refresh_target_box) end)
+			target1:SetScript ("OnVerticalScroll", function (self, offset) FauxScrollFrame_OnVerticalScroll (self, offset, 15, scroll_rows) end)
 			target1:SetSize (spell_compare_frame_width[1], target_compare_frame_height)
 			target1:SetPoint ("TOPLEFT", frame1, "BOTTOMLEFT", 0, -10)
 			_detalhes.gump:ReskinSlider (target1)
@@ -3231,6 +2858,12 @@ function gump:CriaJanelaInfo()
 				playername_percent:SetText ("Player 1 %")
 				playername_percent:SetTextColor (.6, .6, .6)
 				box.name_label_percent = playername_percent
+				playername_percent:SetWidth(108)
+				playername_percent:SetJustifyH("RIGHT")
+				playername_percent:SetWordWrap(false)
+				playername:SetPoint("RIGHT", playername_percent, "LEFT", -4, 0)
+				playername:SetJustifyH("LEFT")
+				playername:SetWordWrap(false)
 
 				local noPLayersToShow = box:CreateFontString (nil, "overlay", "GameFontHighlightSmall")
 				noPLayersToShow:SetPoint ("CENTER")
@@ -3242,7 +2875,7 @@ function gump:CriaJanelaInfo()
 				_detalhes.gump:SetFontColor (noPLayersToShow, "gray")
 				box.NoPLayersToShow = noPLayersToShow
 
-				for i = 1, 12 do
+				for i = 1, spellBars do
 					create_bar ("DetailsPlayerComparisonBox" .. n .. "Bar" .. i, box, i)
 				end
 
@@ -3263,6 +2896,31 @@ function gump:CriaJanelaInfo()
 
 				previous_box = box
 			end
+
+			frame1.columns = {frame1, DetailsPlayerComparisonBox2, DetailsPlayerComparisonBox3}
+			target1.columns = {target1, DetailsPlayerComparisonTarget2, DetailsPlayerComparisonTarget3}
+			target1.isTarget = true
+			local function scroll_column(self, delta)
+				local root = self.scrollOwner
+				if not root.tab.columns then return end
+				local data = root.tab.columns[1][root.isTarget and "targets" or "spells"]
+				if #data > #root.bars then
+					local slider = _G[root:GetName() .. "ScrollBar"]
+					slider:SetValue(slider:GetValue() - delta * 15)
+				end
+			end
+			for _, root in _ipairs({frame1, target1}) do
+				for _, column in _ipairs(root.columns) do
+					column.scrollOwner = root
+					column:EnableMouseWheel(true)
+					column:SetScript("OnMouseWheel", scroll_column)
+				end
+			end
+			frame:SetScript("OnHide", function()
+				hide_comparison(frame1.columns)
+				hide_comparison(target1.columns)
+				tab.columns, tab.combat = nil, nil
+			end)
 		end
 
 
@@ -3278,42 +2936,42 @@ function gump:CriaJanelaInfo()
 		_detalhes:CreatePlayerDetailsTab ("Compare", Loc ["STRING_INFO_TAB_COMPARISON"], --[1] tab name [2] localized name
 			function (tabOBject, playerObject)  --[2] condition
 
-				if (info.atributo > 2) then
+				local combat = info.instancia and info.instancia.showing
+				local group = combat and combat[info.atributo]
+				local spells = playerObject and playerObject.spells and playerObject.spells._ActorTable
+				if not spells or not group or (info.atributo ~= 1 and info.atributo ~= 2) then
+					tabOBject.player, tabOBject.players = nil, nil
 					return false
 				end
 
-				local class = playerObject.classe
-				local my_spells = {}
-				local my_spells_total = 0
-				--> build my spell list
-				for spellid, _ in _pairs (playerObject.spells._ActorTable) do
-					my_spells [spellid] = true
-					my_spells_total = my_spells_total + 1
-				end
-
-				tabOBject.players = {}
-				tabOBject.player = playerObject
-				tabOBject.spells_amt = my_spells_total
-
-				for index, actor in _ipairs (info.instancia.showing [info.atributo]._ActorTable) do
-					if (actor.classe == class and actor ~= playerObject) then
-
-						local same_spells = 0
-						for spellid, _ in _pairs (actor.spells._ActorTable) do
-							if (my_spells [spellid] or my_spells [faction_spells [spellid]]) then
-								same_spells = same_spells + 1
-							end
+				local total = 0
+				for _ in _pairs(spells) do total = total + 1 end
+				tabOBject.player, tabOBject.spells_amt = playerObject, total
+				local players, scores = {}, {}
+				tabOBject.players = players
+				local spec = playerObject.spec
+				for _, actor in _ipairs(group._ActorTable) do
+					local other = actor.spells and actor.spells._ActorTable
+					if actor ~= playerObject and actor.classe == playerObject.classe and other and total > 0 then
+						local matches = 0
+						for id in _pairs(spells) do
+							local alt = faction_spells[id]
+							if other[id] or (alt and not spells[alt] and other[alt]) then matches = matches + 1 end
 						end
-
-						local match_percentage = same_spells / max (my_spells_total, 0.000001) * 100
-
-						if (match_percentage > 30) then
-							tabOBject.players[#tabOBject.players+1] = actor
+						if matches * 10 > total * 3 then
+							local score = matches
+							if spec and spec ~= 0 and spec == actor.spec then score = score + total end
+							local pos = 1
+							while pos <= 2 and scores[pos] and scores[pos] >= score do pos = pos + 1 end
+							if pos == 1 then
+								players[2], scores[2] = players[1], scores[1]
+							end
+							if pos <= 2 then players[pos], scores[pos] = actor, score end
 						end
 					end
 				end
 
-				if (#tabOBject.players > 0) then
+				if #players > 0 and info.selectedTab ~= "Compare" then
 					--tutorial flash
 					local blink = _detalhes:GetTutorialCVar ("DETAILS_INFO_TUTORIAL2") or 0
 					if (type (blink) == "number" and blink < 10) then
@@ -3330,6 +2988,7 @@ function gump:CriaJanelaInfo()
 							flashHub:SetLooping ("REPEAT")
 
 							tabOBject.FlashAnimation = flashHub
+							tabOBject.flashTexture = flashAnimation
 						end
 
 						_detalhes:SetTutorialCVar ("DETAILS_INFO_TUTORIAL2", blink+1)
@@ -3337,11 +2996,8 @@ function gump:CriaJanelaInfo()
 						tabOBject.FlashAnimation:Play()
 					end
 
-					return true
 				end
-
-				--return false
-				return true --debug?
+				return true
 			end,
 
 			compare_fill, --[3] fill function
@@ -3361,6 +3017,8 @@ function gump:CriaJanelaInfo()
 
 	-- ~tab ~tabs
 		function este_gump:ShowTabs()
+			wipe(info.currentTabsInUse)
+			local selected
 			local tabsShown = 0
 			local secondRowIndex = 1
 			local breakLine = 6 --th tab it'll start the second line
@@ -3372,6 +3030,8 @@ function gump:CriaJanelaInfo()
 				if (tab:condition (info.jogador, info.atributo, info.sub_atributo)) then
 					tab:Show()
 					tabsShown = tabsShown + 1
+					info.currentTabsInUse[tabsShown] = tab
+					if tab.tabname == info.selectedTab then selected = tab end
 
 					tab:ClearAllPoints()
 
@@ -3399,7 +3059,8 @@ function gump:CriaJanelaInfo()
 			end
 
 			--selected by default
-			_detalhes.player_details_tabs[1]:Click()
+			selected = selected or info.currentTabsInUse[1]
+			if selected then selected:OnShowFunc() end
 		end
 
 		este_gump:SetScript ("OnHide", function (self)
@@ -3407,7 +3068,18 @@ function gump:CriaJanelaInfo()
 			for _, tab in _ipairs (_detalhes.player_details_tabs) do
 				tab:Hide()
 				tab.frame:Hide()
+				if tab.tabname == "Compare" then
+					tab.player, tab.players = nil, nil
+					for _, frame in _ipairs(DetailsPlayerComparisonTarget1.columns) do
+						for _, bar in _ipairs(frame.bars) do bar[3][4] = nil end
+					end
+					if tab.flashTexture then
+						tab.FlashAnimation:Stop()
+						tab.flashTexture:Hide()
+					end
+				end
 			end
+			wipe(info.currentTabsInUse)
 		end)
 
 	este_gump.tipo = 1 --> tipo da janela // 1 = janela normal
@@ -3495,59 +3167,30 @@ function _detalhes:CreatePlayerDetailsTab (tabname, localized_name, condition, f
 
 	_detalhes.player_details_tabs [#_detalhes.player_details_tabs+1] = newTabButton
 
-	if (not onclick) then
-		--> hide all tabs
-		newTabButton.OnShowFunc = function (self)
-			self = self.MyObject or self
-
-			for _, tab in _ipairs (_detalhes.player_details_tabs) do
-				tab.frame:Hide()
-				tab:SetTemplate ("DETAILS_TAB_BUTTON_TEMPLATE")
-			end
-
-			self:SetTemplate ("DETAILS_TAB_BUTTONSELECTED_TEMPLATE")
-			self.frame:Show()
-			info.selectedTab = self.tabname
+	newTabButton.OnShowFunc = function (self)
+		self = self.MyObject or self
+		for _, tab in _ipairs (_detalhes.player_details_tabs) do
+			tab.frame:Hide()
+			tab:SetTemplate ("DETAILS_TAB_BUTTON_TEMPLATE")
 		end
-
-		newTabButton:SetScript ("OnClick", newTabButton.OnShowFunc)
-	else
-		--> custom
-		newTabButton.OnShowFunc = function (self)
-			self = self.MyObject or self
-
-			for _, tab in _ipairs (_detalhes.player_details_tabs) do
-				tab.frame:Hide()
-				tab:SetTemplate ("DETAILS_TAB_BUTTON_TEMPLATE")
-			end
-
-			self:SetTemplate ("DETAILS_TAB_BUTTONSELECTED_TEMPLATE")
-
-			info.selectedTab = self.tabname
-
-			--run onclick func
-			local result, errorText = pcall (self.onclick)
-			if (not result) then
-				print (errorText)
-			end
+		self:SetTemplate ("DETAILS_TAB_BUTTONSELECTED_TEMPLATE")
+		info.selectedTab = self.tabname
+		info.summary_actor = nil
+		for _, widget in _ipairs(SummaryWidgets) do
+			if self.tabname == "Summary" then widget:Show() else widget:Hide() end
 		end
-
-		newTabButton:SetScript ("OnClick", newTabButton.OnShowFunc)
-	end
-
-	newTabButton:SetScript ("PostClick", function (self)
-		CurrentTab = self.tabname or self.MyObject.tabname
-
-		if (CurrentTab ~= "Summary") then
-			for _, widget in _ipairs (SummaryWidgets) do
-				widget:Hide()
-			end
+		if self.flashTexture then
+			self.FlashAnimation:Stop()
+			self.flashTexture:Hide()
+		end
+		if self.onclick then
+			local result, errorText = pcall(self.onclick)
+			if not result then print(errorText) end
 		else
-			for _, widget in _ipairs (SummaryWidgets) do
-				widget:Show()
-			end
+			self.frame:Show()
 		end
-	end)
+	end
+	newTabButton:SetScript ("OnClick", newTabButton.OnShowFunc)
 	return newTabButton, newTabButton.frame
 
 end
@@ -3756,7 +3399,7 @@ local row_on_enter = function (self)
 	end
 
 	--> aumenta o tamanho da barra
-	self:SetHeight (CONST_BAR_HEIGHT + 1)
+	self:SetHeight (self.isDetalhe and 17 or CONST_BAR_HEIGHT + 1)
 	--> poe a barra com alfa 1 ao inv�s de 0.9
 	self:SetAlpha(1)
 
@@ -3810,7 +3453,7 @@ local row_on_leave = function (self)
 	self.mouse_over = false
 
 	--> diminui o tamanho da barra
-	self:SetHeight (CONST_BAR_HEIGHT)
+	self:SetHeight (self.isDetalhe and 16 or CONST_BAR_HEIGHT)
 	--> volta com o alfa antigo da barra que era de 0.9
 	self:SetAlpha (self.on_focus and 1 or .9)
 

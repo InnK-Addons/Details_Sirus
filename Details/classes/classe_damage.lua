@@ -3479,7 +3479,7 @@ function atributo_damage:MontaInfoDamageDone()
 
 	_table_sort (ActorSkillsSortTable, _detalhes.Sort2)
 
-	gump:JI_AtualizaContainerBarras (#ActorSkillsSortTable + 1)
+	gump:JI_AtualizaContainerBarras (#ActorSkillsSortTable)
 
 	local max_ = ActorSkillsSortTable[1] and ActorSkillsSortTable[1][2] or 0 --> dano que a primeiro magia vez
 

@@ -5,6 +5,11 @@ if not L then return end
 
 L["ABILITY_ID"] = "ability id"
 L["STRING_ABSORBED"] = "Absorbed"
+L["COMPARE_CASTS"] = "Casts"
+L["COMPARE_HITS"] = "Hits"
+L["COMPARE_AVERAGE"] = "Average"
+L["COMPARE_CRIT"] = "Critical"
+L["COMPARE_UPTIME"] = "Uptime"
 L["DEATH_NO_CAUSE"] = "No cause of death in the combat log"
 L["DEATH_DEFENSE"] = "Defensive"
 L["DEATH_DEBUFF"] = "Debuff"

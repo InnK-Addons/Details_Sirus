@@ -3,6 +3,11 @@ if not L then return end
 
 L["ABILITY_ID"] = "id способности"
 L["STRING_ABSORBED"] = "Поглощено"
+L["COMPARE_CASTS"] = "Применений"
+L["COMPARE_HITS"] = "Попаданий"
+L["COMPARE_AVERAGE"] = "Среднее"
+L["COMPARE_CRIT"] = "Крит"
+L["COMPARE_UPTIME"] = "Длительность"
 L["DEATH_NO_CAUSE"] = "Причина смерти не указана в журнале"
 L["DEATH_DEFENSE"] = "Защита"
 L["DEATH_DEBUFF"] = "Ослабление"
