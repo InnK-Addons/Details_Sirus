@@ -468,7 +468,7 @@ local function CreatePluginFunctions()
 
 									player_table.encounters = player_table.encounters + 1
 
-									local last_hit = DeathGraphs:GetLastHit (t[1])
+									local last_hit = DeathGraphs:GetLastHit (deathevents, deathtime)
 									player_table.deaths[#player_table.deaths+1] = {combat.is_boss.try_number or 0, t.dead_at, last_hit}
 									if (#player_table.deaths > MAX_STORED_DEATHS) then
 										tremove (player_table.deaths, 1)
@@ -528,17 +528,11 @@ local function CreatePluginFunctions()
 
 end
 
-function DeathGraphs:GetLastHit (deathlog)
-	for i = #deathlog, 1, -1 do
-		local hit = deathlog[i]
-		--[1] boolean (true)
-		--added a check for index 6 which stores info about the source, it won't pass if there's no source of the damage
-		if (type (hit [1]) == "boolean" and hit [1] and hit [6]) then
-			local spellname = DeathGraphs.getspellinfo (hit [2]) or ""
-			return spellname .. " |cFFFF3333" .. DeathGraphs:comma_value (hit [3]) .. "|r"
-		end
-	end
-	return ""
+function DeathGraphs:GetLastHit (deathlog, deathTime)
+	local hit = _detalhes.DeathKillingEvent(deathlog, deathTime)
+	if not hit or hit[1] == 6 then return _detalhes.DeathCauseName(hit) end
+	local spellname = _detalhes.GetSpellDisplayInfo(hit[2])
+	return spellname .. " |cFFFF3333" .. DeathGraphs:comma_value (_detalhes.DeathHitAmount(hit)) .. "|r"
 end
 
 local build_options_panel = function()

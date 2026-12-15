@@ -22,7 +22,6 @@ do
 		local BUTTON_BACKGROUND_COLOR = {.2, .2, .2, .75}
 		local BUTTON_BACKGROUND_COLORHIGHLIGHT = {.5, .5, .5, .8}
 
-		local CONST_MIN_HEALINGDONE_DEATHLOG = 100
 		local CONST_MAX_DEATH_EVENTS = 29
 		local CONST_MAX_DEATH_PLAYERS = 25
 
@@ -1025,6 +1024,7 @@ do
 		column_frame.hitSpell:SetPoint ("left", column_frame, "left", 190, 0)
 
 		column_frame.hitSource:SetPoint ("left", column_frame, "left", 355, 0)
+		column_frame.hitSource.label:SetSize(159, 15)
 
 		column_frame.healthBar:SetPoint ("left", column_frame, "left", 520, 0)
 		column_frame.healthBarBackground:SetPoint ("left", column_frame, "left", 520, 0)
@@ -1098,71 +1098,56 @@ do
 			local player = deaths [index]
 			if (player) then
 				local events = player.events
-
-				--> death parser
-				local maxhealth = player.maxhealth
-				local time = player.time or events [1][4]
-
+				if not events or #events == 0 then return end
+				local maxhealth = Details.DeathMaxHealth(events, player.maxhealth)
+				local time = player.time or events[#events][4]
 				local number_format_func = Details:GetCurrentToKFunction()
-				--local NumOfEvents = min (#events, CONST_MAX_DEATH_EVENTS)
-
+				local minimumHeal = Details.deathlog_healingdone_min or 1
 				wipe (temp_summary_table)
-				--local eventIndex = min (#events - NumOfEvents) + 1
 
 				local eventsToShow = {}
 				for i = #events, 1, -1 do
-
-					local ev = events [i]
-					local evtype = ev and ev [1]
-
-					if (type (evtype) == "boolean" and evtype) then
-						--> damage
-						tinsert (eventsToShow, {"damage", ev})
-
-					elseif (type (evtype) == "boolean" and not evtype) then
-						--> healing
-						if (ev [3] > CONST_MIN_HEALINGDONE_DEATHLOG) then
-							tinsert (eventsToShow, {"healing", ev})
-						end
-
-					elseif (type (evtype) == "number" and evtype == 4) then
-						--> debuff applied on the player
-						tinsert (eventsToShow, {"debuff", ev})
-
+					local ev = events[i]
+					local kind = ev[1]
+					if kind == true or kind == 4 or kind == 6 or Details.IsDeathProtection(ev) or (kind == false and ev[3] > minimumHeal) then
+						eventsToShow[#eventsToShow + 1] = ev
+						if #eventsToShow == CONST_MAX_DEATH_EVENTS then break end
 					end
 				end
 
-				for i = CONST_MAX_DEATH_EVENTS+1, #eventsToShow do
-					table.remove (eventsToShow, CONST_MAX_DEATH_EVENTS+1)
-				end
-
-				local EventsList = Details.table.reverse (eventsToShow)
-
-				for i = 1, #EventsList do
-					local t = EventsList [i]
-					local evtype_string = t [1]
-					local ev = t [2]
-
+				for i = 1, #eventsToShow do
+					local ev = eventsToShow[#eventsToShow - i + 1]
+					local kind = ev[1]
 					local column = deathColumns [i]
 
 					local spellid = ev [2] --spellid
 					local amount = ev [3] --amount healed or damaged
 					local clock = ev [4] --time
-					local life = ev [5] --health
 					local sourceName = ev [6] --source
 
-					column.hitTime.text = "-" .. string.format ("%.1f", time - clock)
+					column.hitTime.text = string.format("%.1f", Details.DeathTimeOffset(clock, time))
 
-					if (evtype_string == "damage") then
-						column.hitStrength.text = "-" .. number_format_func (_, amount)
+					if kind == true or kind == 6 then
+						amount = kind == true and Details.DeathHitAmount(ev) or 0
+						column.hitStrength.text = amount > 0 and "-" .. number_format_func (_, amount) or ""
+						if amount > 0 then
+							temp_summary_table [spellid] = (temp_summary_table [spellid] or 0) + amount
+						end
 						column.hitStrength.textcolor = "white"
 						column.hitStrength.textsize = 11
 						column:SetBackdropColor (1, 0, 0, 1)
 						column.backdropAlpha = 0.7
 						column:SetAlpha (1)
-						temp_summary_table [spellid] = (temp_summary_table [spellid] or 0) + amount
 
-					elseif (evtype_string == "healing") then
+					elseif Details.IsDeathProtection(ev) then
+						column.hitStrength.text = number_format_func(_, amount)
+						column.hitStrength.textcolor = {0.64, 0.86, 1, 1}
+						column.hitStrength.textsize = 10
+						column.backdropAlpha = 0.6
+						column:SetBackdropColor(0.12, 0.49, 0.82, column.backdropAlpha)
+						column:SetAlpha(1)
+
+					elseif kind == false then
 						column.hitStrength.text = "+" .. number_format_func (_, amount)
 						column.hitStrength.textcolor = {0.8, 1, 0.8, 0.9}
 						column.hitStrength.textsize = 10
@@ -1170,7 +1155,7 @@ do
 						column:SetBackdropColor (.2, 1, .2, column.backdropAlpha)
 						column:SetAlpha (.75)
 
-					elseif (evtype_string == "debuff") then
+					elseif kind == 4 then
 						column.hitStrength.text = "x" .. amount
 						column.hitStrength.textcolor = "silver"
 						column.hitStrength.textsize = 10
@@ -1181,21 +1166,30 @@ do
 					end
 
 					--> set the spellname with the link
-					local spelllink = DeathGraphs:GetSpellLink (spellid)
-					local _, _, spellicon = DeathGraphs.GetSpellInfo (spellid)
+					local spelllink = kind == 6 and Details.DeathCauseName(ev)
+						or Details.IsDeathProtection(ev) and Details.DeathProtectionName(ev)
+						or DeathGraphs:GetSpellLink(spellid)
+					local _, _, spellicon = Details.GetSpellDisplayInfo(spellid)
 					column.hitSpell.text = spelllink
 					column.hitSpellIcon.texture = spellicon
 					column.hitSpellIcon.texcoord = CONST_COORDS_NO_BORDER
 
 					--> the source name
-					sourceName = framework:RemoveRealmName (sourceName)
-					column.hitSource.text = sourceName
+					local hideSource = kind == 5 or (kind == 6 and (spellid == 0 or ev.inferred))
+					column.hitSpell.label:SetSize(hideSource and 324 or 159, 15)
+					column.hitSource.text = hideSource and "" or framework:RemoveRealmName(sourceName or "?")
 
 					--> set the life statusbar
-					column.healthBar.width = math.min (life, maxhealth) / maxhealth * 100 * 1.5
+					local percent = Details.DeathHealthPercent(ev, maxhealth)
+					if percent > 0 then
+						column.healthBar.width = percent * 1.5
+						column.healthBar:Show()
+					else
+						column.healthBar:Hide()
+					end
 
 					--> set the spell id
-					column.spellid = spellid
+					column.spellid = spellid ~= 0 and spellid or nil
 
 					column:Show()
 
@@ -1213,7 +1207,7 @@ do
 					--> get the summary widget
 					local summaryColumn = summaryColumns [i]
 					--> get the icon and the spell name
-					local spellname, _, spellicon = DeathGraphs.GetSpellInfo (spellid)
+					local spellname, _, spellicon = Details.GetSpellDisplayInfo(spellid)
 					summaryColumn.spellName.text = spellname
 
 					for o = 1, 20 do

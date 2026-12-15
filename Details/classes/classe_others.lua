@@ -112,136 +112,210 @@ local backgroundColor = {0, 0, 0, 1}
 local backgroud_bar_damage = {value = 100, texture = [[Interface\AddOns\Details\images\bar_serenity]], color = {1, 0, 0, 0.1}}
 --local backgroud_bar_heal = {value = 100, texture = [[Interface\AddOns\Details\images\bar_background]], color = {0, 0, 0, 1}}
 
-local function deathHealthPercent (event, maxHealth)
-	return _math_min (100, _math_floor (info.Percent (event [5] or 0, maxHealth)))
+local function deathMaxHealth(events, fallback)
+	local maximum = fallback or 0
+	for i = #events, 1, -1 do
+		local event = events[i]
+		if event.maxHealth and event.maxHealth > 0 then return event.maxHealth end
+		if event[1] == true or event[1] == false then
+			maximum = math.max(maximum, event[5] or 0)
+		end
+	end
+	return maximum
 end
 
-function _detalhes:ToolTipDead (instancia, morte, esta_barra, keydown)
+local function deathHealthPercent(event, fallback)
+	if event[1] == true and (event[10] or 0) > 0 then return 0 end
+	local maximum = event.maxHealth
+	if not maximum or maximum <= 0 then maximum = fallback end
+	local health = event[5]
+	if not maximum or maximum <= 0 or not health or health <= 0 then return 0 end
+	return _math_min(100, math.max(1, _math_floor(health * 100 / maximum + 0.5)))
+end
 
-	local eventos = morte [1]
-	local hora_da_morte = morte [2]
-	local hp_max = morte [5]
+local function deathHitAmount(event)
+	local amount, overkill = event[3] or 0, event[10] or 0
+	if overkill <= 0 then return amount end
+	if not event.maxHealth and event[5] and event[5] > 0 and amount == event[5] + (event[7] or 0) + overkill then
+		amount = amount - overkill
+	end
+	return _detalhes.show_totalhitdamage_on_overkill and amount + overkill or amount
+end
 
-	local battleress = false
-	local lastcooldown = false
+local function deathProtection(event)
+	return event[1] == 5 or (event[1] == false and event[7] == true)
+end
 
-	local GameCooltip = GameCooltip
+local function protectionName(event)
+	if event[2] == 0 then return Loc["ABSORB_UNASSIGNED"] end
+	local spell = _GetSpellInfo(event[2])
+	if event[1] == 5 and _detalhes.SuppressedAbsorbs[event[2]] then return spell end
+	return "~" .. spell
+end
 
-	GameCooltip:Reset()
-	GameCooltip:SetType ("tooltipbar")
+local function deathTimeOffset(time, deathTime)
+	local delta = time - deathTime
+	return math.abs(delta) < 0.05 and 0 or delta
+end
 
-	GameCooltip:AddLine (Loc ["STRING_REPORT_LEFTCLICK"], nil, 1, _unpack (self.click_to_report_color))
-	GameCooltip:AddIcon ([[Interface\TUTORIALFRAME\UI-TUTORIAL-FRAME]], 1, 1, 12, 16, 0.015625, 0.13671875, 0.4375, 0.59765625)
-	GameCooltip:AddStatusBar (0, 1, 1, 1, 1, 1, false, {value = 100, color = {.3, .3, .3, 1}, specialSpark = false, texture = [[Interface\AddOns\Details\images\bar_serenity]]})
+local function deathKillingEvent(events, deathTime)
+	local last
+	for i = #events, 1, -1 do
+		local e = events[i]
+		if e[1] == 6 or (e[1] == true and (e[10] or 0) > 0) then return e end
+		if e[1] == true and (e[3] or 0) > (e[7] or 0) then
+			if not last and (not deathTime or math.abs(deathTime - e[4]) <= 1) then last = e end
+		end
+	end
+	return last
+end
 
-	--death parser
-	for index, event in _ipairs (eventos) do
+local function deathCauseName(event)
+	if not event or not event[2] or event[2] == 0 then return Loc["DEATH_NO_CAUSE"] end
+	return (event.inferred and "~" or "") .. _GetSpellInfo(event[2])
+end
 
-		local time = event [4]
-		if (time + 12 > hora_da_morte) then
-			local hp = deathHealthPercent (event, hp_max)
-			local evtype = event [1]
-			local spellname, _, spellicon = _GetSpellInfo (event [2])
-			local amount = event [3]
-			local source = event [6] or "?"
-			if (type (evtype) == "boolean") then
-				--> is damage or heal
-				if (evtype) then
-					--> damage
+_detalhes.DeathMaxHealth = deathMaxHealth
+_detalhes.DeathHealthPercent = deathHealthPercent
+_detalhes.DeathHitAmount = deathHitAmount
+_detalhes.IsDeathProtection = deathProtection
+_detalhes.DeathProtectionName = protectionName
+_detalhes.DeathKillingEvent = deathKillingEvent
+_detalhes.DeathCauseName = deathCauseName
+_detalhes.DeathTimeOffset = deathTimeOffset
 
-					local overkill = event [10] or 0
-					if (overkill > 0) then
-						--check the type of overkill that should be shown
-						--if show_totalhitdamage_on_overkill is true it'll show the total damage of the hit
-						--if false it shows the total damage of the hit minus the overkill
-						if (not _detalhes.show_totalhitdamage_on_overkill) then
-							amount = amount - overkill
-						end
+local blue = {0.12, 0.49, 0.82, 0.85}
+local divider = {value = 100, color = {.3, .3, .3, 1}, specialSpark = false, texture = [[Interface\AddOns\Details\images\bar_serenity]]}
+local measure
+local media = LibStub("LibSharedMedia-3.0")
 
-						overkill = _cstr (" (%s |cFFFF8800overkill|r)", _detalhes:ToK (overkill))
-						GameCooltip:AddLine (_cstr ("%.1fs |cFFFFFF00%s|r (|cFFC6B0D9%s|r)", time - hora_da_morte, spellname, source), _cstr ("-%s%s (%s%%)", _detalhes:ToK (amount), overkill, hp), 1, "white", "white")
-					else
-						overkill = ""
-						GameCooltip:AddLine (_cstr ("%.1fs %s (|cFFC6B0D9%s|r)", time - hora_da_morte, spellname, source), _cstr ("-%s%s (%s%%)", _detalhes:ToK (amount), overkill, hp), 1, "white", "white")
-					end
+local function fitDeathTooltip(tip, minimum)
+	local n = tip.Indexes or 0
+	if type(n) ~= "number" or n < 1 then return end
+	local face = _detalhes.tooltip.fontface
+	local path = media:Fetch("font", face) or STANDARD_TEXT_FONT
+	local room = _math_floor((UIParent:GetHeight() - 24) / n)
+	local size = math.max(6, _math_min(_detalhes.tooltip.fontsize or 12, room - 2))
+	if not measure then
+		measure = UIParent:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+		measure:Hide()
+	end
+	measure:SetFont(path, size)
+	measure:SetText("Ag")
+	local rowHeight = _math_min(room, math.max(14, math.ceil(measure:GetStringHeight()) + 2))
+	local width = minimum
+	for i = 1, n do
+		local left, right, icon = tip.LeftTextTable[i], tip.RightTextTable[i], tip.LeftIconTable[i]
+		local w = rowHeight + 30
+		if icon then icon[2], icon[3] = rowHeight, rowHeight end
+		if left and left[1] then
+			measure:SetText(left[1])
+			w = w + measure:GetStringWidth()
+		end
+		if right and right[1] then
+			measure:SetText(right[1])
+			w = w + measure:GetStringWidth()
+		end
+		width = math.max(width, w)
+	end
+	measure:SetText("")
+	tip:SetOption("TextFont", face)
+	tip:SetOption("TextSize", size)
+	tip:SetOption("LeftTextHeight", rowHeight)
+	tip:SetOption("RightTextHeight", rowHeight)
+	tip:SetOption("StatusBarHeightMod", rowHeight - 20)
+	tip:SetOption("FixedWidth", _math_min(math.ceil(width), UIParent:GetWidth() - 16))
+end
 
-					GameCooltip:AddIcon (spellicon)
+function _detalhes.ShowDeathTooltip(tip)
+	tip:ShowCooltip()
+	local frame = tip.frame1
+	if type(frame) ~= "table" or not frame.GetLeft or not frame:GetLeft() then return end
+	local scale = UIParent:GetEffectiveScale() / frame:GetEffectiveScale()
+	local dx = math.max(0, 3 - frame:GetLeft()) - math.max(0, frame:GetRight() + 3 - UIParent:GetWidth() * scale)
+	local dy = math.max(0, 3 - frame:GetBottom()) - math.max(0, frame:GetTop() + 3 - UIParent:GetHeight() * scale)
+	if dx ~= 0 or dy ~= 0 then
+		local point, relative, anchor, x, y = frame:GetPoint(1)
+		frame:ClearAllPoints()
+		frame:SetPoint(point, relative, anchor, x + dx, y + dy)
+	end
+end
 
-					if (event [9]) then
-						--> friendly fire
-						GameCooltip:AddStatusBar (hp, 1, "darkorange", true, backgroud_bar_damage)
-					else
-						--> from a enemy
-						GameCooltip:AddStatusBar (hp, 1, "red", true, backgroud_bar_damage)
-					end
-				else
-					--> heal
-					-- print(_detalhes.deathlog_healingdone_min)
-					if (amount > _detalhes.deathlog_healingdone_min) then
-						GameCooltip:AddLine (_cstr ("%.1fs %s (|cFFC6B0D9%s|r)", time - hora_da_morte, spellname, source), _cstr ("+%s (%s%%)", _detalhes:ToK (amount), hp), 1, "white", "white")
-						GameCooltip:AddIcon (spellicon)
-						GameCooltip:AddStatusBar (hp, 1, "green", true) --, backgroud_bar_heal
-					end
-				end
+local function deathLine(tip, left, right, icon, hp, color)
+	tip:AddLine(left, right, 1, "white", "white")
+	tip:AddIcon(icon, 1, 1, 16, 16)
+	tip:AddStatusBar(hp, 1, color, hp > 0, color == "red" and backgroud_bar_damage or nil)
+end
 
-			elseif (type (evtype) == "number") then
-				if (evtype == 1) then
-					--> cooldown
-					GameCooltip:AddLine (_cstr ("%.1fs %s (%s)", time - hora_da_morte, spellname, source), _cstr ("cooldown (%s%%)", hp), 1, "white", "white")
-					GameCooltip:AddIcon (spellicon)
-					GameCooltip:AddStatusBar (100, 1, "yellow", true)
-
-				elseif (evtype == 2 and not battleress) then
-					--> battle ress
-					battleress = event
-
-				elseif (evtype == 3) then
-					--> last cooldown used
-					lastcooldown = event
-
-				elseif (evtype == 4) then
-					--> debuff
-					GameCooltip:AddLine (_cstr ("%.1fs [x%s] %s (%s)", time - hora_da_morte, amount, spellname, source), _cstr ("debuff (%s%%)", hp), 1, "white", "white")
-					GameCooltip:AddIcon (spellicon)
-					GameCooltip:AddStatusBar (100, 1, "purple", true)
-
-				end
+function _detalhes:BuildDeathTooltip(tip, death, minimum)
+	local events, at = death[1], death[2]
+	local maximum = deathMaxHealth(events, death[5])
+	local resurrect, cooldown, shownCooldown
+	local cause = deathKillingEvent(events, at)
+	tip:Reset()
+	tip:SetType("tooltipbar")
+	tip:AddLine(Loc["STRING_REPORT_LEFTCLICK"], nil, 1, _unpack(self.click_to_report_color))
+	tip:AddIcon([[Interface\TUTORIALFRAME\UI-TUTORIAL-FRAME]], 1, 1, 16, 16, 0.015625, 0.13671875, 0.4375, 0.59765625)
+	tip:AddStatusBar(0, 1, 1, 1, 1, 1, false, divider)
+	for i = 1, #events do
+		local e = events[i]
+		local kind, time, amount = e[1], e[4], e[3] or 0
+		if kind == 2 then
+			resurrect = resurrect or e
+		elseif kind == 3 then
+			cooldown = e
+		elseif time and time + 12 > at and (kind ~= false or e[7] or amount > self.deathlog_healingdone_min) then
+			local hp = deathHealthPercent(e, maximum)
+			local spell, _, icon = _GetSpellInfo(e[2])
+			local elapsed = _cstr("%.1fs ", deathTimeOffset(time, at))
+			local source = " (|cFFC6B0D9" .. (e[6] or "?") .. "|r)"
+			if deathProtection(e) then
+				local label = protectionName(e) .. (kind == false and source or "")
+				deathLine(tip, elapsed .. label, Loc["STRING_ABSORBED"] .. " " .. self:ToK(amount), icon, hp, blue)
+			elseif kind == true then
+				local over = e[10] or 0
+				local suffix = over > 0 and _cstr(" (%s |cFFFF8800overkill|r)", self:ToK(over)) or ""
+				if e == cause then spell = "|cFFFFFF00" .. spell .. "|r" end
+				deathLine(tip, elapsed .. spell .. source, _cstr("-%s%s (%s%%)", self:ToK(deathHitAmount(e)), suffix, hp), icon, hp, e[9] and "darkorange" or "red")
+			elseif kind == false then
+				deathLine(tip, elapsed .. spell .. source, _cstr("+%s (%s%%)", self:ToK(amount), hp), icon, hp, "green")
+			elseif kind == 1 or kind == 4 then
+				local stacks = kind == 4 and _cstr("[x%d] ", amount) or ""
+				local label = kind == 4 and Loc["DEATH_DEBUFF"] or Loc["DEATH_DEFENSE"]
+				deathLine(tip, elapsed .. stacks .. spell .. source, _cstr("%s (%d%%)", label, hp), icon, hp, kind == 4 and "purple" or "yellow")
+				if kind == 1 then shownCooldown = e end
+			elseif kind == 6 then
+				local who = e[2] ~= 0 and e[6] and e[6] ~= death[3] and source or ""
+				deathLine(tip, elapsed .. "|cFFFFFF00" .. deathCauseName(e) .. "|r" .. who, "0%", icon, 0, "red")
 			end
 		end
 	end
-
-	GameCooltip:AddLine (morte [6] .. " " .. Loc ["STRING_TIME_OF_DEATH"] , "-- -- -- ", 1, "white")
-	GameCooltip:AddIcon ("Interface\\AddOns\\Details\\images\\small_icons", 1, 1, nil, nil, .75, 1, 0, 1)
-	GameCooltip:AddStatusBar (0, 1, .5, .5, .5, .5, false, {value = 100, color = {.5, .5, .5, 1}, specialSpark = false, texture = [[Interface\AddOns\Details\images\bar4_vidro]]})
-
-	if (battleress) then
-		local nome_magia, _, icone_magia = _GetSpellInfo (battleress [2])
-		GameCooltip:AddLine (_cstr ("+%.1fs %s (%s)", battleress[4] - hora_da_morte, nome_magia, battleress[6] or "?"), "", 1, "white")
-		GameCooltip:AddIcon ("Interface\\Glues\\CharacterSelect\\Glues-AddOn-Icons", 1, 1, nil, nil, .75, 1, 0, 1)
-		GameCooltip:AddStatusBar (0, 1, .5, .5, .5, .5, false, {value = 100, color = {.5, .5, .5, 1}, specialSpark = false, texture = [[Interface\AddOns\Details\images\bar4_vidro]]})
+	if not cause then
+		deathLine(tip, Loc["DEATH_NO_CAUSE"], "0%", [[Interface\Icons\INV_Misc_QuestionMark]], 0, "red")
 	end
-
-	if (lastcooldown) then
-		if (lastcooldown[3] == 1) then
-			local nome_magia, _, icone_magia = _GetSpellInfo (lastcooldown [2])
-			GameCooltip:AddLine (_cstr ("%.1fs %s (%s)", lastcooldown[4] - hora_da_morte, nome_magia, Loc ["STRING_LAST_COOLDOWN"]))
-			GameCooltip:AddIcon (icone_magia)
-		else
-			GameCooltip:AddLine (Loc ["STRING_NOLAST_COOLDOWN"])
-			GameCooltip:AddIcon ([[Interface\CHARACTERFRAME\UI-Player-PlayTimeUnhealthy]], 1, 1, 18, 18)
-		end
-			GameCooltip:AddStatusBar (0, 1, 1, 1, 1, 1, false, {value = 100, color = {.3, .3, .3, 1}, specialSpark = false, texture = [[Interface\AddOns\Details\images\bar_serenity]]})
+	tip:AddLine(death[6] .. " " .. Loc["STRING_TIME_OF_DEATH"], nil, 1, "white")
+	tip:AddIcon([[Interface\AddOns\Details\images\small_icons]], 1, 1, 16, 16, .75, 1, 0, 1)
+	tip:AddStatusBar(0, 1, 1, 1, 1, 1, false, divider)
+	if resurrect then
+		local spell, _, icon = _GetSpellInfo(resurrect[2])
+		tip:AddLine(_cstr("+%.1fs %s (%s)", deathTimeOffset(resurrect[4], at), spell, resurrect[6] or "?"), nil, 1, "white")
+		tip:AddIcon(icon)
+		tip:AddStatusBar(0, 1, 1, 1, 1, 1, false, divider)
 	end
+	if cooldown and cooldown[3] == 1 and (not shownCooldown or cooldown[4] ~= shownCooldown[4] or cooldown[2] ~= shownCooldown[2]) then
+		local spell, _, icon = _GetSpellInfo(cooldown[2])
+		tip:AddLine(_cstr("%.1fs %s (%s)", deathTimeOffset(cooldown[4], at), spell, Loc["STRING_LAST_COOLDOWN"]))
+		tip:AddIcon(icon)
+		tip:AddStatusBar(0, 1, 1, 1, 1, 1, false, divider)
+	end
+	fitDeathTooltip(tip, minimum)
+	tip:SetOption("LeftBorderSize", -4)
+	tip:SetOption("RightBorderSize", 5)
+end
 
-	GameCooltip:SetOption ("StatusBarHeightMod", -6)
-	GameCooltip:SetOption ("FixedWidth", (type (_detalhes.death_tooltip_width) == "number" and _detalhes.death_tooltip_width) or 300)
-
-	GameCooltip:SetOption ("TextSize", _detalhes.tooltip.fontsize)
-	GameCooltip:SetOption ("TextFont",  _detalhes.tooltip.fontface)
-
-	GameCooltip:SetOption ("LeftBorderSize", -4)
-	GameCooltip:SetOption ("RightBorderSize", 5)
-	GameCooltip:SetOption ("StatusBarTexture", [[Interface\AddOns\Details\images\bar4_reverse]])
+function _detalhes:ToolTipDead (instancia, morte, esta_barra, keydown)
+	local GameCooltip = GameCooltip
+	self:BuildDeathTooltip(GameCooltip, morte, tonumber(self.death_tooltip_width) or 300)
 	GameCooltip:SetOption ("StatusBarTexture", [[Interface\AddOns\Details\images\BantoBar]])
 	GameCooltip:SetWallpaper (1, [[Interface\SPELLBOOK\Spellbook-Page-1]], {.6, 0.1, 0.64453125, 0}, {.8, .8, .8, 0.2}, true)
 
@@ -258,7 +332,7 @@ function _detalhes:ToolTipDead (instancia, morte, esta_barra, keydown)
 		GameCooltip:SetHost (DetailsTooltipAnchor, myPoint, anchorPoint, x_Offset, y_Offset)
 	end
 
-	GameCooltip:ShowCooltip()
+	_detalhes.ShowDeathTooltip(GameCooltip)
 
 end
 
@@ -292,7 +366,7 @@ end
 function atributo_misc:ReportSingleDeadLine (morte, instancia)
 
 
-	local max_health = morte [5] or 0
+	local max_health = deathMaxHealth(morte[1], morte[5])
 	local time_of_death = morte [2]
 
 
@@ -300,35 +374,47 @@ function atributo_misc:ReportSingleDeadLine (morte, instancia)
 	local report_array = report_table
 	report_array[1] = {_cstr ("Details! %s %s %s %s", Loc ["STRING_REPORT_SINGLE_DEATH"], morte [3], Loc ["STRING_ACTORFRAME_REPORTAT"], morte [6]), "", "", ""}
 
-	for index, evento in _ipairs (_detalhes.table.reverse (morte [1])) do
-		if (evento [1] and type (evento [1]) == "boolean") then --> damage
+	if not deathKillingEvent(morte[1], time_of_death) then
+		report_array[#report_array+1] = {"0.0s ", Loc["DEATH_NO_CAUSE"], "", "0% "}
+	end
+	for index = #morte[1], 1, -1 do
+		local evento = morte[1][index]
+		if evento[1] == 6 then
+			local actor = evento[2] ~= 0 and evento[6] and evento[6] ~= morte[3] and " (" .. evento[6] .. ")" or ""
+			report_array[#report_array+1] = {"0.0s ", deathCauseName(evento), actor, "0% "}
+		elseif deathProtection(evento) then
+			local elapsed = _cstr("%.1fs ", deathTimeOffset(evento[4], time_of_death))
+			local source = evento[1] == false and " (" .. (evento[6] or "?") .. ")" or ""
+			report_array[#report_array+1] = {elapsed, protectionName(evento), source, Loc["STRING_ABSORBED"] .. " " .. _detalhes:ToK(evento[3]) .. " "}
+		elseif evento[1] == true then
 			if (evento [3]) then
-				local elapsed = _cstr ("%.1f", evento [4] - time_of_death) .."s"
+				local elapsed = _cstr ("%.1f", deathTimeOffset(evento[4], time_of_death)) .."s"
 				local spelllink = _detalhes:GetSpellLink (evento [2])
-				local source = _detalhes:GetOnlyName (evento [6] or "?")
-				local amount = evento [3]
+				local source = evento[6] or "?"
+				local amount = deathHitAmount(evento)
 				local hp = deathHealthPercent (evento, max_health)
 
-				report_array[#report_array+1] = {elapsed .. " ", spelllink, " (" .. source .. ")", _cstr ("-%s (%s%%) ", _detalhes:ToK (amount), hp)}
+				local over = (evento[10] or 0) > 0 and " (" .. _detalhes:ToK(evento[10]) .. " overkill)" or ""
+				report_array[#report_array+1] = {elapsed .. " ", spelllink, " (" .. source .. ")", _cstr ("-%s%s (%s%%) ", _detalhes:ToK (amount), over, hp)}
 			end
 
-		elseif (not evento [1] and type (evento [1]) == "boolean") then --> heal
+		elseif evento[1] == false then
 
 			local amount = evento [3]
 
 			if (amount > _detalhes.deathlog_healingdone_min) then
-				local elapsed = _cstr ("%.1f", evento [4] - time_of_death) .."s"
+				local elapsed = _cstr ("%.1f", deathTimeOffset(evento[4], time_of_death)) .."s"
 				local spell = _detalhes.report_heal_links and _detalhes:GetSpellLink (evento [2]) or _GetSpellInfo (evento [2])
-				local source = _detalhes:GetOnlyName (evento [6] or "?")
+				local source = evento[6] or "?"
 				local hp = deathHealthPercent (evento, max_health)
 				report_array[#report_array+1] = {elapsed .. " ", spell, " (" .. source .. ")", _cstr ("+%s (%s%%) ", _detalhes:ToK (amount), hp)}
 			end
 
 		elseif (type (evento [1]) == "number" and evento [1] == 4) then --> debuff
 
-			local elapsed = _cstr ("%.1f", evento [4] - time_of_death) .."s"
+			local elapsed = _cstr ("%.1f", deathTimeOffset(evento[4], time_of_death)) .."s"
 			local spelllink = _detalhes:GetSpellLink (evento [2])
-			local source = _detalhes:GetOnlyName (evento [6] or "?")
+			local source = evento[6] or "?"
 			local stacks = evento [3]
 			local hp = deathHealthPercent (evento, max_health)
 

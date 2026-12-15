@@ -1238,6 +1238,7 @@ local create_deathrecap_line = function (parent, n)
 	timeAt:SetPoint ("LEFT", line, "LEFT", 2, 0)
 	spellIcon:SetPoint ("LEFT", line, "LEFT", 50, 0)
 	sourceName:SetPoint ("LEFT", line, "LEFT", 82, 0)
+	sourceName:SetJustifyH("LEFT")
 	amount:SetPoint ("LEFT", line, "LEFT", 240, 0)
 	lifePercent:SetPoint ("LEFT", line, "LEFT", 320, 0)
 
@@ -1335,12 +1336,12 @@ function _detalhes.BuildDeathTableFromRecap (recapID)
 
 	--build an death log using details format
 	local _, playerClass = UnitClass("player")
-	ArtificialDeathLog = {
+	local ArtificialDeathLog = {
 		{}, --deathlog events
 		(events [1] and events [1].timestamp) or (DeathRecapFrame and DeathRecapFrame.DeathTimeStamp) or 0, --time of death
-		UnitName ("player"),
+		C_DeathRecap.GetRecapName(recapID) or UnitName("player"),
 		playerClass,
-		UnitHealthMax ("player"),
+		tonumber(C_DeathRecap.GetRecapMaxHealth(recapID)) or 0,
 		"0m 0s", --formated fight time
 		["dead"] = true,
 		["last_cooldown"] = false,
@@ -1348,7 +1349,7 @@ function _detalhes.BuildDeathTableFromRecap (recapID)
 		n = 1
 	}
 
-	for i = 1, #events do
+	for i = #events, 1, -1 do
 		local evtData = events [i]
 
 		local ev = {
@@ -1357,12 +1358,12 @@ function _detalhes.BuildDeathTableFromRecap (recapID)
 			evtData.damage or 0,
 			evtData.timestamp or 0,
 			evtData.unitHealth or 0,
-			evtData.casterName or "--x--x--",
+			evtData.casterName or "?",
 			0, --absorbed (not in C_DeathRecap)
 			0, --school (not in C_DeathRecap)
 			evtData.critical or false,
 			nil, --overkill (not in C_DeathRecap)
-			not evtData.spellID and {nil, evtData.spellName, evtData.texture},
+			not evtData.spellID and {nil, evtData.spellName, evtData.texture and "Interface\\Icons\\" .. evtData.texture},
 		}
 
 		ArtificialDeathLog[1][#ArtificialDeathLog[1]+1] = ev
@@ -1449,7 +1450,7 @@ function _detalhes.OpenDetailsDeathRecap (segment, RecapID, fromChat)
 				segmentButton:SetScript ("OnClick", function()
 					OpenDetailsDeathRecapAtSegment (i)
 				end)
-				tinsert (Details.DeathRecap.Segments, i, segmentButton)
+				Details.DeathRecap.Segments[i] = segmentButton
 			end
 		end
 
@@ -1457,206 +1458,117 @@ function _detalhes.OpenDetailsDeathRecap (segment, RecapID, fromChat)
 			Details.DeathRecap.Lines [i]:Hide()
 		end
 
-		--segment to use
-		local death = _detalhes.tabela_vigente.last_events_tables
-
-		--see if this segment has a death for the player
-		local foundPlayer = false
-		for index = #death, 1, -1 do
-			if (death [index] [3] == _detalhes.playername) then
-				foundPlayer = true
-				break
+		local current = _detalhes.tabela_vigente
+		local history = _detalhes:GetCombatSegments()
+		local imported = not segment and RecapID and _detalhes.BuildDeathTableFromRecap(RecapID)
+		local function playerDeath(combat)
+			local deaths = combat and combat.last_events_tables
+			for i = deaths and #deaths or 0, 1, -1 do
+				local death = deaths[i]
+				if death[3] == _detalhes.playername and (not imported or
+					(imported[3] == death[3] and math.abs(imported[2] - death[2]) <= 0.1)) then
+					return death
+				end
 			end
 		end
 
-		--in case a combat has been created after the player death, the death won't be at the current segment
-		if (not foundPlayer) then
-			local segmentHistory = _detalhes:GetCombatSegments()
-			for i = 1, 2 do
-				local segment = segmentHistory [1]
-				if (segment and segment ~= _detalhes.tabela_vigente) then
-					if (_detalhes.tabela_vigente.start_time - 3 < segment.end_time) then
-						death = segment.last_events_tables
+		local t, selected
+		if segment then
+			t, selected = playerDeath(history[segment]), segment
+		elseif not RecapID or imported then
+			t = playerDeath(current)
+			for i = 1, imported and #history or 2 do
+				local combat = history[i]
+				if combat == current and t then
+					selected = i
+					break
+				elseif not t and combat and combat ~= current and (imported or
+					(combat.end_time and current.start_time and current.start_time - 3 < combat.end_time)) then
+					t = playerDeath(combat)
+					if t then
+						selected = i
+						break
 					end
 				end
 			end
+			t = t or imported
 		end
 
 		--segments
 		if (_detalhes.death_recap.show_segments) then
-			local buttonsInUse = {}
-			for i, button in ipairs (Details.DeathRecap.Segments) do
-				if (_detalhes.tabela_historico.tabelas [i]) then
+			local offset = 0
+			for i = #Details.DeathRecap.Segments, 1, -1 do
+				local button = Details.DeathRecap.Segments[i]
+				if history[i] then
+					offset = offset + 1
+					button:ClearAndSetPoint ("TOPRIGHT", DeathRecapFrame, "TOPRIGHT", (-offset * 22) - 10, -5)
+					_detalhes.gump:SetFontColor (button.text, i == selected and "orange" or "silver")
 					button:Show()
-					buttonsInUse[#buttonsInUse+1] = button
-					_detalhes.gump:SetFontColor (button.text, "silver")
 				else
 					button:Hide()
 				end
 			end
-
-			local buttonsInUse2 = {}
-			for i = #buttonsInUse, 1, -1 do
-				buttonsInUse2[#buttonsInUse2+1] = buttonsInUse[i]
-			end
-			for i = 1, #buttonsInUse2 do
-				local button = buttonsInUse2 [i]
-				button:ClearAndSetPoint ("TOPRIGHT", DeathRecapFrame, "TOPRIGHT", (-i * 22) - 10, -5)
-			end
-
-			if (not segment) then
-				_detalhes.gump:SetFontColor (Details.DeathRecap.Segments [1].text, "orange")
-			else
-				_detalhes.gump:SetFontColor (Details.DeathRecap.Segments [segment].text, "orange")
-				death = _detalhes.tabela_historico.tabelas [segment] and _detalhes.tabela_historico.tabelas [segment].last_events_tables
-			end
-
 		else
 			for i, button in ipairs (Details.DeathRecap.Segments) do
 				button:Hide()
 			end
 		end
 
-		--if couldn't find the requested log from details!, so, import the log from the blizzard death recap
-		--or if the player cliced on the chat link for the recap
-		local ArtificialDeathLog
-		if (not death or RecapID) then
-			if (segment) then
-				--nop, the player requested a death log from details it self but the log does not exists
-				DeathRecapFrame.Unavailable:Show()
-				return
-			end
-
-			--get the death events from the blizzard's recap
-			ArtificialDeathLog = _detalhes.BuildDeathTableFromRecap (RecapID)
-		end
-
-		DeathRecapFrame.Unavailable:Hide()
-
-		--get the relevance config
 		local relevanceTime = _detalhes.death_recap.relevance_time
-
-		local t
-		if (ArtificialDeathLog) then
-			t = ArtificialDeathLog
-		else
-			for index = #death, 1, -1 do
-				if (death [index] [3] == _detalhes.playername) then
-					t = death [index]
-					break
-				end
-			end
-		end
-
 		if (t) then
 			local events = t [1]
 			local timeOfDeath = t [2]
 
-			local BiggestDamageHits = {}
-			for i = #events, 1, -1 do
-				BiggestDamageHits[#BiggestDamageHits+1] = events[i]
+			local BiggestDamageHits, order = {}, {}
+			local hitKill = _detalhes.DeathKillingEvent(events, timeOfDeath)
+			if not hitKill then
+				hitKill = {6, 0, 0, timeOfDeath, 0, "?"}
+				BiggestDamageHits[1] = hitKill
 			end
-			table.sort (BiggestDamageHits, function (t1, t2)
-				return t1[3] > t2[3]
-			end)
-			for i = #BiggestDamageHits, 1, -1 do
-				if (BiggestDamageHits [i][4] + relevanceTime < timeOfDeath) then
-					tremove (BiggestDamageHits, i)
-				end
-			end
-
-			--verifica se o evento que matou o jogador esta na lista, se nao, adiciona no primeiro index do BiggestDamageHits
-			local hitKill
-			for i = #events, 1, -1 do
-				local event = events [i]
-				local evType = event [1]
-				if (type (evType) == "boolean" and evType) then
-					hitKill = event
-					break
+			for i = 1, #events do
+				local event = events[i]
+				if event[1] == true or event == hitKill then
+					order[event] = i
+					BiggestDamageHits[#BiggestDamageHits+1] = event
 				end
 			end
-			if (hitKill) then
-				local haveHitKill = false
-				for index, t in ipairs (BiggestDamageHits) do
-					if (t == hitKill) then
-						haveHitKill = true
-						break
-					end
-				end
-				if (not haveHitKill) then
-					tinsert (BiggestDamageHits, 1, hitKill)
-				end
+			local function newer(a, b)
+				if a == b then return false end
+				if a == hitKill or b == hitKill then return a == hitKill end
+				if a[4] == b[4] then return order[a] > order[b] end
+				return a[4] > b[4]
+			end
+			if #BiggestDamageHits > 10 then
+				local cutoff = timeOfDeath - relevanceTime
+				table.sort(BiggestDamageHits, function(a, b)
+					if a == hitKill or b == hitKill or a[4] < cutoff or b[4] < cutoff or a[3] == b[3] then return newer(a, b) end
+					return a[3] > b[3]
+				end)
+				for i = #BiggestDamageHits, 11, -1 do BiggestDamageHits[i] = nil end
 			end
 
-			--tem menos que 10 eventos com grande dano dentro dos ultimos 5 segundos
-			--precisa preencher com danos pequenos
-
-			--print ("1 BiggestDamageHits:", #BiggestDamageHits)
-
-			if (#BiggestDamageHits < 10) then
-				for i = #events, 1, -1 do
-					local event = events [i]
-					local evType = event [1]
-					if (type (evType) == "boolean" and evType) then
-						local alreadyHave = false
-						for index, t in ipairs (BiggestDamageHits) do
-							if (t == event) then
-								alreadyHave = true
-								break
-							end
-						end
-						if (not alreadyHave) then
-							BiggestDamageHits[#BiggestDamageHits+1] = event
-							if (#BiggestDamageHits == 10) then
-								break
-							end
-						end
-					end
-				end
-			else
-				--encurta a tabela em no maximo 10 eventos
-				while (#BiggestDamageHits > 10) do
-					tremove (BiggestDamageHits, 11)
-				end
-			end
-
-			if (#BiggestDamageHits == 0) then
-				if (not fromChat) then
-					_detalhes.GetDeathRecapFromChat()
-					return
-				end
-			end
-
-			table.sort (BiggestDamageHits, function (t1, t2)
-				return t1[4] > t2[4]
-			end)
-
-			local events = BiggestDamageHits
-
-			local maxHP = t [5]
+			table.sort(BiggestDamageHits, newer)
+			local maxHP = _detalhes.DeathMaxHealth(events, t[5])
 			local lineIndex = 10
-
-			--for i = #events, 1, -1 do
-			for i, event in ipairs (events) do
-				local event = events [i]
-
+			for i, event in ipairs (BiggestDamageHits) do
 				local evType = event [1]
-				local hp = min (floor (event [5] / maxHP * 100), 100)
+				local hp = _detalhes.DeathHealthPercent(event, maxHP)
 				local spellName, _, spellIcon = _detalhes.GetSpellInfo (event [2])
-				local amount = event [3]
+				local amount = _detalhes.DeathHitAmount(event)
 				local eventTime = event [4]
-				local source = event [6]
-
+				local source = event[6] or "?"
 				local customSpellInfo = event [11]
+				if evType == 6 then
+					spellName = _detalhes.DeathCauseName(event)
+					if event[2] == 0 then spellIcon = [[Interface\TargetingFrame\UI-TargetingFrame-Skull]] end
+				end
 
-				--print ("3 loop", i, type (evType), evType)
-
-				if (type (evType) == "boolean" and evType) then
+				if evType == true or evType == 6 then
 
 					local line = Details.DeathRecap.Lines [lineIndex]
 					--print ("4 loop", i, line)
 					if (line) then
-						line.timeAt:SetText (format ("%.1f", eventTime - timeOfDeath) .. "s")
+						line.timeAt:SetText (format ("%.1f", _detalhes.DeathTimeOffset(eventTime, timeOfDeath)) .. "s")
 						line.spellIcon:SetTexture (spellIcon or customSpellInfo and customSpellInfo [3] or "")
 						line.TopFader:Hide()
 						--line.spellIcon:SetTexCoord (.1, .9, .1, .9)
@@ -1666,23 +1578,12 @@ function _detalhes.OpenDetailsDeathRecap (segment, RecapID, fromChat)
 						local sourceClass = _detalhes:GetClass (source)
 						local sourceSpec = _detalhes:GetSpec (source)
 
-						if (not sourceClass) then
-							local combat = Details:GetCurrentCombat()
-							if (combat) then
-								local sourceActor = combat:GetActor (1, source)
-								if (sourceActor) then
-									sourceClass = sourceActor.classe
-								end
-							end
-						end
-
-						if (not sourceSpec) then
-							local combat = Details:GetCurrentCombat()
-							if (combat) then
-								local sourceActor = combat:GetActor (1, source)
-								if (sourceActor) then
-									sourceSpec = sourceActor.spec
-								end
+						local combat = selected and history[selected] or Details:GetCurrentCombat()
+						if combat and (not sourceClass or not sourceSpec) then
+							local actor = combat:GetActor(1, source)
+							if actor then
+								sourceClass = sourceClass or actor.classe
+								sourceSpec = sourceSpec or actor.spec
 							end
 						end
 
@@ -1703,7 +1604,7 @@ function _detalhes.OpenDetailsDeathRecap (segment, RecapID, fromChat)
 						--> remove the dot signal from the spell name
 						if (not spellName) then
 							spellName = customSpellInfo and customSpellInfo [2] or "*?*"
-							if (spellName:find (STRING_ENVIRONMENTAL_DAMAGE_FALLING)) then
+							if STRING_ENVIRONMENTAL_DAMAGE_FALLING and spellName:find(STRING_ENVIRONMENTAL_DAMAGE_FALLING, 1, true) then
 								if (UnitName ("player") == "Elphaba") then
 									spellName = "Gravity Won!, Elphaba..."
 									source = ""
@@ -1719,18 +1620,13 @@ function _detalhes.OpenDetailsDeathRecap (segment, RecapID, fromChat)
 						--print ("link.lua", L["STRING_DOT"], spellName, spellName:find (L["STRING_DOT"]), spellName:gsub (L["STRING_DOT"], ""))
 						source = source or ""
 
-						line.sourceName:SetText (spellName .. " (" .. "|cFFC6B0D9" .. source .. "|r" .. ")")
-						DetailsFramework:TruncateText (line.sourceName, 185)
+						local hideSource = evType == 6 and (event[2] == 0 or event[6] == t[3])
+						line.sourceName:SetText(hideSource and spellName or spellName .. " (|cFFC6B0D9" .. source .. "|r)")
+						line.sourceName:SetSize(evType == 6 and 230 or 185, 19)
 
-						if (amount > 1000) then
-							--line.amount:SetText ("-" .. _detalhes:ToK (amount))
-							line.amount:SetText ("-" .. amount)
-						else
-							line.amount:SetText ("-" .. floor (amount))
-						end
-
+						line.amount:SetText (evType == true and amount > 0 and "-" .. floor(amount) or "")
 						line.lifePercent:SetText (hp .. "%")
-						line.spellid = event [2]
+						line.spellid = event[2] ~= 0 and event[2] or nil
 
 						line:Show()
 
@@ -1756,7 +1652,8 @@ function _detalhes.OpenDetailsDeathRecap (segment, RecapID, fromChat)
 
 			DeathRecapFrame.Unavailable:Hide()
 		else
-			if (not fromChat) then
+			DeathRecapFrame.Unavailable:Show()
+			if not segment and not fromChat and not RecapID then
 				_detalhes.GetDeathRecapFromChat()
 			end
 		end

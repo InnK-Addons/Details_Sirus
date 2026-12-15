@@ -5,6 +5,10 @@ if not L then return end
 
 L["ABILITY_ID"] = "ability id"
 L["STRING_ABSORBED"] = "Absorbed"
+L["DEATH_NO_CAUSE"] = "No cause of death in the combat log"
+L["DEATH_DEFENSE"] = "Defensive"
+L["DEATH_DEBUFF"] = "Debuff"
+L["ABSORB_UNASSIGNED"] = "Unknown source"
 L["ABSORB_KNOWN"] = "shield"
 L["ABSORB_SUPPRESSED"] = "encounter effect, no healing credit"
 L["ABSORB_UNKNOWN"] = "unlisted"

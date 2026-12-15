@@ -222,7 +222,29 @@ function parser:range(token, time, who_serial, who_name, who_flags, alvo_serial,
 	return parser:spell_dmg(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, spelltype, amount, overkill, school, resisted, blocked, absorbed, critical, glacing, crushing) --> localize-me
 end
 
+local function recentDeath(time, name)
+	local deaths = _current_combat.last_events_tables
+	for i = #deaths, 1, -1 do
+		local death = deaths[i]
+		if time - death[2] > 0.25 then break end
+		if death[3] == name and death.dead and math.abs(time - death[2]) <= 0.25 then
+			local events = death[1]
+			if events[1] and events[1][1] == 2 then return end
+			local last = events[#events]
+			return events, last and last[1] == 3 and #events - 1 or #events, death[2]
+		end
+	end
+end
+
 local function add_death_log_event(target_name, event_type, spellid, amount, time, source_name, f7, f8, f9, f10)
+	if event_type == true and f10 and f10 > 0 then
+		local events, pos, at = recentDeath(time, target_name)
+		local prior = events and events[pos]
+		if prior and prior[1] == 6 and prior[2] == 0 then
+			events[pos] = {true, spellid, amount, at, 0, source_name, f7, f8, f9, f10, maxHealth = _UnitHealthMax(target_name)}
+			return
+		end
+	end
 	local t = last_events_cache[target_name] or _current_combat:CreateLastEventsTable(target_name)
 	local i = t.n
 	local this_event = t[i]
@@ -233,7 +255,8 @@ local function add_death_log_event(target_name, event_type, spellid, amount, tim
 	this_event[2] = spellid
 	this_event[3] = amount
 	this_event[4] = time
-	this_event[5] = _UnitHealth(target_name)
+	this_event.maxHealth = _UnitHealthMax(target_name)
+	this_event[5] = event_type == true and f10 and f10 > 0 and 0 or _UnitHealth(target_name)
 	this_event[6] = source_name
 	this_event[7] = f7
 	this_event[8] = f8
@@ -418,8 +441,9 @@ function parser:spell_dmg(token, time, who_serial, who_name, who_flags, alvo_ser
 	end
 	
 	
+	local protection, protectionAmount
 	if absorbed and absorbed > 0 then
-		parser:heal_absorb(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, absorbed, school or spelltype, spellid)
+		protection, protectionAmount = parser:heal_absorb(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, absorbed, school or spelltype, spellid, amount, overkill)
 	end
 
 	------------------------------------------------------------------------------------------------
@@ -572,25 +596,18 @@ function parser:spell_dmg(token, time, who_serial, who_name, who_flags, alvo_ser
 	------------------------------------------------------------------------------------------------
 	--> group checks and avoidance
 
-	if absorbed then
-		-- print(absorbed)
-		-- print(amount or 0)
-		amount = absorbed +(amount or 0)
+	if absorbed then amount = absorbed + (amount or 0) end
+	local logAmount = amount
+	if overkill and overkill > 0 then
+		logAmount = math.max(0, amount - overkill)
+		if _is_in_instance then amount = logAmount end
 	end
 
-	if _is_in_instance then
-		if overkill and overkill > 0 then
-			--if enabled it'll cut the amount of overkill from the last hit(which killed the actor)
-			--when disabled it'll show the total damage done for the latest hit
-			amount = amount - overkill
-		end
-	end
-	
-	
 	local source = meu_dono or este_jogador
 	local group_damage = source.grupo and not source.arena_enemy and not source.enemy
 	if not group_damage and jogador_alvo.grupo then
-		add_death_log_event(alvo_name, true, spellid, amount, time, who_name, absorbed, spelltype or school, false, overkill)
+		if protection then add_death_log_event(alvo_name, 5, protection, protectionAmount, time, alvo_name) end
+		add_death_log_event(alvo_name, true, spellid, logAmount, time, who_name, absorbed, spelltype or school, false, overkill)
 	end
 	
 	
@@ -643,7 +660,8 @@ function parser:spell_dmg(token, time, who_serial, who_name, who_flags, alvo_ser
 
 		if(is_friendly_fire) then
 			if group_damage then --> se tiver ele n�o adiciona o evento l� em cima
-				add_death_log_event(alvo_name, true, spellid, amount, time, who_name, absorbed, spelltype or school, true, overkill)
+				if protection then add_death_log_event(alvo_name, 5, protection, protectionAmount, time, alvo_name) end
+				add_death_log_event(alvo_name, true, spellid, logAmount, time, who_name, absorbed, spelltype or school, true, overkill)
 			end
 
 			este_jogador.friendlyfire_total = este_jogador.friendlyfire_total + amount
@@ -1006,7 +1024,10 @@ function parser:heal(token, time, who_serial, who_name, who_flags, alvo_serial, 
 	end
 
 	if(jogador_alvo.grupo) then
-		add_death_log_event(alvo_name, false, spellid, amount, time, who_name, is_shield, absorbed)
+		local effective = is_shield and amount or amount - (overhealing or 0)
+		if effective > 0 then
+			add_death_log_event(alvo_name, false, spellid, effective, time, who_name, is_shield, absorbed)
+		end
 	end
 
 ------------------------------------------------------------------------------------------------
@@ -1845,6 +1866,31 @@ function parser:interrupt(token, time, who_serial, who_name, who_flags, alvo_ser
 end
 
 --> search key: ~spellcast ~castspell ~cast
+local function instantCause(time, serial, name, flags, spellid, source, inferred)
+	if not _in_combat or not name or not serial or not flags or not spellid then return end
+	if _bit_band(flags, AFFILIATION_GROUP) == 0 or _bit_band(flags, OBJECT_TYPE_PLAYER) == 0 then return end
+	local cause = {6, spellid, 0, time, 0, source or "?", inferred = inferred}
+	local events, pos, at = recentDeath(time, name)
+	if events then
+		local prior = events[pos]
+		cause[4] = at
+		if prior and prior[1] == 6 then
+			if prior[2] == 0 or not inferred then events[pos] = cause end
+		elseif not inferred or not _detalhes.DeathKillingEvent(events, at) then
+			_table_insert(events, pos + 1, cause)
+		end
+		return
+	end
+	local log = last_events_cache[name] or _current_combat:CreateLastEventsTable(name)
+	if not inferred or not log.instant or log.instant.inferred or time - log.instant[4] > 1 then
+		log.instant, log.instantGUID = cause, serial
+	end
+end
+
+function parser:instakill(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid)
+	instantCause(time, alvo_serial, alvo_name, alvo_flags, spellid, who_name, false)
+end
+
 function parser:spellcast(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, spelltype)
 
 ------------------------------------------------------------------------------------------------
@@ -1855,6 +1901,9 @@ function parser:spellcast(token, time, who_serial, who_name, who_flags, alvo_ser
 		return
 	end
 
+	if spellid == 19752 then
+		instantCause(time, who_serial, who_name, who_flags, spellid, who_name, true)
+	end
 	if(not who_name) then
 		who_name = "[*] " .. spellname
 	end
@@ -2072,29 +2121,17 @@ function parser:ress(token, time, who_serial, who_name, who_flags, alvo_serial, 
 	if(_UnitAffectingCombat(who_name)) then
 		--> procura a �ltima morte do alvo na tabela do combate:
 		local last_events = _current_combat.last_events_tables
-		for i = 1, #last_events do
-			local event_entry = last_events[i]
-			if(event_entry[3] == alvo_name) then
-
-				local deadLog = event_entry[1]
-				local jaTem = false
-				for _, evento in _ipairs(deadLog) do
-					if(evento[1] and not evento[3]) then
-						jaTem = true
-					end
+		for i = #last_events, 1, -1 do
+			local death = last_events[i]
+			if death[3] == alvo_name and death.dead then
+				local log, recorded = death[1], false
+				for _, event in _ipairs(log) do
+					if event[1] == 2 then recorded = true break end
 				end
-
-				if(not jaTem) then
-					_table_insert(event_entry[1], 1, {
-						2,
-						spellid,
-						1,
-						time,
-						_UnitHealth(alvo_name),
-						who_name
-					})
-					break
+				if not recorded and time >= death[2] then
+					_table_insert(log, 1, {2, spellid, 1, time, _UnitHealth(alvo_name), who_name})
 				end
+				break
 			end
 		end
 
@@ -2218,6 +2255,11 @@ function parser:dead(token, time, who_serial, who_name, who_flags, alvo_serial, 
 		end
 	end
 
+	local shieldKey = alvo_serial and alvo_serial ~= "" and alvo_serial or alvo_name
+	if _detalhes.escudos[shieldKey] and not _UnitIsFeignDeath(alvo_name) then
+		_detalhes.escudos[shieldKey] = nil
+	end
+
 	if(_in_combat and alvo_flags and _bit_band(alvo_flags, 0x00000008) ~= 0) then -- and _in_combat --byte 1 = 8(AFFILIATION_OUTSIDER)
 		--> outsider death while in combat
 
@@ -2289,10 +2331,21 @@ function parser:dead(token, time, who_serial, who_name, who_flags, alvo_serial, 
 				end
 			end
 
+			local max_health = _detalhes.DeathMaxHealth(esta_morte, _UnitHealthMax(alvo_name))
+			local hit = _detalhes.DeathKillingEvent(esta_morte, time)
+			local instant = t.instant
+			if instant and t.instantGUID == alvo_serial and math.abs(time - instant[4]) <= 1
+				and (not instant.inferred or not hit or (hit[10] or 0) <= 0) then
+				instant[4] = time
+				esta_morte[#esta_morte+1] = instant
+			elseif hit then
+				if time - hit[4] <= 0.1 then hit[5] = 0 end
+			else
+				esta_morte[#esta_morte+1] = {6, 0, 0, time, 0, "?"}
+			end
 			if(_hook_deaths) then
 				--> send event to registred functions
 				local death_at = _GetTime() - _current_combat:GetStartTime()
-				local max_health = _UnitHealthMax(alvo_name)
 
 				for _, func in _ipairs(_hook_deaths_container) do
 					local new_death_table = _table_deepcopy(esta_morte)
@@ -2327,7 +2380,7 @@ function parser:dead(token, time, who_serial, who_name, who_flags, alvo_serial, 
 			local decorrido = _GetTime() - _current_combat:GetStartTime()
 			local minutos, segundos = _math_floor(decorrido/60), _math_floor(decorrido%60)
 
-			local t = {esta_morte, time, este_jogador.nome, este_jogador.classe, _UnitHealthMax(alvo_name), minutos.."m "..segundos.."s", ["dead"] = true,["last_cooldown"] = este_jogador.last_cooldown,["dead_at"] = decorrido}
+			local t = {esta_morte, time, este_jogador.nome, este_jogador.classe, max_health, minutos.."m "..segundos.."s", ["dead"] = true,["last_cooldown"] = este_jogador.last_cooldown,["dead_at"] = decorrido}
 
 			_current_combat.last_events_tables[#_current_combat.last_events_tables+1] = t
 
@@ -2469,6 +2522,7 @@ function _detalhes:CaptureDisable(capture_type)
 		-- interrupt
 		token_list["SPELL_INTERRUPT"] = nil
 		-- dead
+		token_list["SPELL_INSTAKILL"] = nil
 		token_list["UNIT_DIED"] = nil
 		token_list["UNIT_DESTROYED"] = nil
 	end
@@ -2526,6 +2580,7 @@ function _detalhes:CaptureEnable(capture_type)
 		-- interrupt
 		token_list["SPELL_INTERRUPT"] = parser.interrupt
 		-- dead
+		token_list["SPELL_INSTAKILL"] = parser.instakill
 		token_list["UNIT_DIED"] = parser.dead
 		token_list["UNIT_DESTROYED"] = parser.dead
 	end
@@ -2549,6 +2604,7 @@ parser.original_functions = {
 	["break_cc"] = parser.break_cc,
 	["ress"] = parser.ress,
 	["interrupt"] = parser.interrupt,
+	["instakill"] = parser.instakill,
 	["dead"] = parser.dead,
 }
 
@@ -2600,6 +2656,7 @@ local all_parser_tokens = {
 	["SPELL_AURA_BROKEN_SPELL"] = "break_cc",
 	["SPELL_RESURRECT"] = "ress",
 	["SPELL_INTERRUPT"] = "interrupt",
+	["SPELL_INSTAKILL"] = "instakill",
 	["UNIT_DIED"] = "dead",
 	["UNIT_DESTROYED"] = "dead",
 }

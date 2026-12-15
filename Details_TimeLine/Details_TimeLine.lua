@@ -181,11 +181,12 @@ local function CreatePluginFrames()
 
 				local time_of_death = t[2]
 				local player_name = t[3]
-				local last_events = {}
+				local lethal = _detalhes.DeathKillingEvent(t[1], time_of_death) or {6, 0, 0, time_of_death, 0, "?"}
+				local last_events = {lethal}
 
 				for i = #t[1], 1, -1 do
 					local damage_event = t[1][i]
-					if type(damage_event[1]) == "boolean" and damage_event[1] then
+					if damage_event[1] == true and damage_event ~= lethal then
 						local time = damage_event[4]
 						if time + 8 > time_of_death then
 							tinsert(last_events, 1, damage_event)
@@ -962,8 +963,14 @@ local function CreatePluginFrames()
 		GameCooltip:SetOption("TextSize", 10)
 
 		for i = 1, #self.table do
-			local spellname, _, spellicon = _GetSpellInfo(self.table[i][2])
-			GameCooltip:AddLine(spellname, TimeLine:ToK2(self.table[i][3]), 1, "silver", "orange")
+			local ev = self.table[i]
+			local spellname, _, spellicon = _detalhes.GetSpellDisplayInfo(ev[2])
+			local amount = _detalhes.DeathHitAmount(ev)
+			if ev[1] == 6 then
+				spellname = _detalhes.DeathCauseName(ev)
+				if ev[2] == 0 then spellicon = [[Interface\TargetingFrame\UI-TargetingFrame-Skull]] end
+			end
+			GameCooltip:AddLine(spellname, amount > 0 and TimeLine:ToK2(amount) or "", 1, "silver", "orange")
 			GameCooltip:AddIcon(spellicon, 1, 1, 14, 14)
 		end
 
@@ -1000,8 +1007,7 @@ local function CreatePluginFrames()
 		pin.time = death.time
 
 		for event = 1, #death.events do
-			local ev = death.events[event]
-			pin.table[event] = {ev[4], ev[2], ev[3]} --time spellid amount
+			pin.table[event] = death.events[event]
 		end
 
 		pin:Show()

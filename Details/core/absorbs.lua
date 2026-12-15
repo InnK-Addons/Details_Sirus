@@ -4,6 +4,13 @@ local parser = Details.parser
 local active = Details.escudos
 local shields, schools, suppressed = Details.AbsorbSpells, Details.AbsorbSchools, Details.SuppressedAbsorbs
 local band = bit.band
+local talents = LibStub("LibGroupTalents-1.0")
+local willName = GetSpellInfo(49189)
+local willRanks = {49189, 50149, 50150}
+local powerWord = {}
+for _, id in ipairs({17, 592, 600, 3747, 6065, 6066, 10898, 10899, 10900, 10901, 25217, 25218, 48065, 48066, 308143}) do
+	powerWord[id] = true
+end
 local priority = {[28527] = 7, [47753] = 8}
 for rank, ranks in pairs({
 	[3] = Details.MageFrostWardSpells, [4] = Details.MageFireWardSpells,
@@ -102,7 +109,11 @@ function parser:ApplyShield(time, serial, name, flags, guid, target, id, spell)
 	end
 	entry = entry or {spellid = id, serial = serial, rank = suppressed[id] and 1 or priority[id] or 11}
 	entry.timestamp, entry.name, entry.flags, entry.spellname = time, name or entry.name, flags or entry.flags, spell or entry.spellname
-	entry.pending = nil
+	entry.pending, entry.limit = nil, nil
+	if powerWord[id] and #list == 0 and UnitGetTotalAbsorbs and target and guid and UnitGUID(target) == guid then
+		local pool = UnitGetTotalAbsorbs(target)
+		if pool and pool > 0 then entry.limit = pool end
+	end
 	local i = #list + 1
 	while i > 1 do
 		local prev = list[i - 1]
@@ -111,6 +122,12 @@ function parser:ApplyShield(time, serial, name, flags, guid, target, id, spell)
 		i = i - 1
 	end
 	list[i] = entry
+end
+
+local function removeEntry(key, list, index)
+	local entry = table.remove(list, index)
+	entry.pending = nil
+	if #list == 0 then active[key] = nil end
 end
 
 function parser:RemoveShield(serial, guid, target, id)
@@ -125,8 +142,7 @@ function parser:RemoveShield(serial, guid, target, id)
 				if entry.pending ~= expire or active[key] ~= list then return end
 				for j = 1, #list do
 					if list[j] == entry then
-						table.remove(list, j)
-						if #list == 0 then active[key] = nil end
+						removeEntry(key, list, j)
 						return
 					end
 				end
@@ -138,19 +154,48 @@ function parser:RemoveShield(serial, guid, target, id)
 	end
 end
 
-function parser:heal_absorb(token, time, _, _, _, guid, name, flags, amount, school, attack)
+local function willOfTheNecropolis(guid, target, absorbed, damage, overkill)
+	if not damage or damage <= 0 or not guid or not willName then return end
+	local hit = damage + absorbed
+	local rank = math.floor(absorbed * 20 / hit + 0.5)
+	if not willRanks[rank] or math.floor(hit * rank / 20) ~= absorbed then return end
+	if not overkill or overkill <= 0 then
+		if not target or UnitGUID(target) ~= guid then return end
+		local hp, maximum = UnitHealth(target), UnitHealthMax(target)
+		if not hp or not maximum or maximum <= 0 or hp * 100 > maximum * 35 then return end
+	end
+	if talents:GUIDHasTalent(guid, willName) == rank then return willRanks[rank] end
+end
+
+function parser:heal_absorb(token, time, _, _, _, guid, name, flags, amount, school, attack, damage, overkill)
 	local key = targetKey(guid, name)
 	local list = active[key]
+	local passive = willOfTheNecropolis(guid, name, amount, damage, overkill)
 	if list then
 		for i = 1, #list do
 			local entry = list[i]
 			local id = entry.spellid
 			local mask = schools[id] or suppressed[id]
 			if not mask or (school and band(school, mask) ~= 0) then
-				if suppressed[id] then return end
-				return self:heal(token, time, entry.serial or "", entry.name, entry.flags, guid, name, flags, id, entry.spellname or GetSpellInfo(id) or "?", nil, amount, 0, 0, nil, true)
+				if entry.pending or (powerWord[id] and damage and damage > 0 and not passive) then
+					removeEntry(key, list, i)
+				end
+				if suppressed[id] then return id, amount end
+				if passive then return passive, amount end
+				local credit = amount
+				if entry.limit then
+					credit = math.min(amount, entry.limit)
+					entry.limit = entry.limit - credit
+					if entry.limit <= 0 and list[i] == entry then removeEntry(key, list, i) end
+				end
+				self:heal(token, time, entry.serial or "", entry.name, entry.flags, guid, name, flags, id, entry.spellname or GetSpellInfo(id) or "?", nil, credit, 0, 0, nil, true)
+				if credit == amount then return end
+				amount = amount - credit
+				break
 			end
 		end
 	end
+	if passive then return passive, amount end
 	unmatched(time, key, flags, amount, school, attack)
+	return 0, amount
 end

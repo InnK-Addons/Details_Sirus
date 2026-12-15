@@ -454,7 +454,7 @@ function _detalhes:death_announcer(token, time, who_serial, who_name, who_flags,
 		return
 	end
 
-	if (only_first > 0) and (#_detalhes.tabela_vigente.last_events_tables > only_first) then
+	if (only_first > 0) and (#_detalhes.tabela_vigente.last_events_tables >= only_first) then
 		return
 	end
 
@@ -474,22 +474,17 @@ function _detalhes:death_announcer(token, time, who_serial, who_name, who_flags,
 	end
 
 	local spells = ""
-	local last = #death_table
-
-	for i = 1, _detalhes.announce_deaths.last_hits do
-		for o = last, 1, -1 do
-			local this_death = death_table[o]
-			if type(this_death[1]) == "boolean" and this_death[1] and this_death[4] + 5 > time then
-				local spelllink
-				if this_death[2] > 10 then
-					spelllink = GetSpellLink(this_death[2])
-				else
-					spelllink = "[".._GetSpellInfo(this_death[2]).."]"
-				end
-				spells = spelllink..": ".._detalhes:ToK2(_math_floor(this_death[3])).." "..spells
-				last = o - 1
-				break
-			end
+	local remaining = _detalhes.announce_deaths.last_hits
+	for i = #death_table, 1, -1 do
+		local hit = death_table[i]
+		if remaining <= 0 then break end
+		if hit[1] == 6 then
+			spells = _detalhes.DeathCauseName(hit)
+			break
+		elseif hit[1] == true and hit[4] + 5 > time then
+			local link = hit[2] > 10 and GetSpellLink(hit[2]) or "[" .. _detalhes.GetSpellDisplayInfo(hit[2]) .. "]"
+			spells = link .. ": " .. _detalhes:ToK2(_math_floor(_detalhes.DeathHitAmount(hit))) .. " " .. spells
+			remaining = remaining - 1
 		end
 	end
 

@@ -3,6 +3,10 @@ if not L then return end
 
 L["ABILITY_ID"] = "id способности"
 L["STRING_ABSORBED"] = "Поглощено"
+L["DEATH_NO_CAUSE"] = "Причина смерти не указана в журнале"
+L["DEATH_DEFENSE"] = "Защита"
+L["DEATH_DEBUFF"] = "Ослабление"
+L["ABSORB_UNASSIGNED"] = "Источник неизвестен"
 L["ABSORB_KNOWN"] = "щит"
 L["ABSORB_SUPPRESSED"] = "механика боя без зачёта лечения"
 L["ABSORB_UNKNOWN"] = "вне таблицы"
