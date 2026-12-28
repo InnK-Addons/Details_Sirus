@@ -1,16 +1,15 @@
-## Interface: 30300
+## Interface: 50400
 ## Title: |cFF9B59B6D|cFFAA77CCe|cFFBB99DDt|cFFAA77CCa|cFF9B59B6i|cFFAA77CCl|cFFBB99DDs|cFFAA77CC!|cFFDDBBEE Damage Meter|r
-## Notes: Essential tool to impress that chick in your raid.
-## Notes-ruRU: Незаменимый инструмент, чтобы произвести впечатление на девчонку в вашем рейде.
+## Notes: Damage, healing, absorbs and resource tracking for Sirus Reborn.
+## Notes-ruRU: Урон, лечение, поглощения и ресурсы за каждый бой в Sirus Reborn.
 ## Author: Accidev
-## Version: 1.068
-## X-InnK: 1
+## Version: 1.069
+## X-InnK: Reborn
 ## X-InnK-Name: Details!
 ## SavedVariables: _detalhes_global
 ## SavedVariablesPerCharacter: _detalhes_database
 ## RequiredDeps: !InnK-Libs
 
-compat.lua
 Libs\libs.xml
 
 locales\Details-enUS.lua

@@ -1,11 +1,12 @@
-## Interface: 30300
+## Interface: 50400
+## Version: 1.069
 ## Title: |cFF9B59B6D|cFFAA77CCe|cFFBB99DDt|cFFAA77CCa|cFF9B59B6i|cFFAA77CCl|cFFBB99DDs|cFFAA77CC!|cFFDDBBEE Storage|r
 ## Notes: Stores information for Details! Damage Meter
 ## Notes-ruRU: Хранит информацию для Details.
 ## Author: Accidev
 ## DefaultState: Enabled
 ## LoadOnDemand: 1
-## Dependencies: Details
+## RequiredDeps: !InnK-Libs, Details
 ## SavedVariables: DetailsDataStorage
 
 Details_DataStorage.lua

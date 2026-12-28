@@ -1,10 +1,11 @@
-## Interface: 30300
+## Interface: 50400
+## Version: 1.069
 ## Title: |cFF9B59B6D|cFFAA77CCe|cFFBB99DDt|cFFAA77CCa|cFF9B59B6i|cFFAA77CCl|cFFBB99DDs|cFFAA77CC!|cFFDDBBEE 3D Model Viewer|r
 ## Notes: When the 3d models option is enabled, this tool is used to select which model will be used on the window's rows.
 ## Notes-ruRU: Этот инструмент используется для выбора модели.
 ## Author: Accidev
 ## DefaultState: Disabled
 ## LoadOnDemand: 1
-## Dependencies: Details
+## RequiredDeps: !InnK-Libs, Details
 
 Details_3DModelsPaths.lua

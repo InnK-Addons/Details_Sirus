@@ -2,15 +2,21 @@ name: Release
 
 on:
   push:
+    branches: [reborn]
     paths:
       - '*/*.toc'
   workflow_dispatch:
 
 jobs:
   release:
-    if: github.ref_name == github.event.repository.default_branch
+    if: github.ref == 'refs/heads/reborn'
+    concurrency:
+      group: addon-release-${{ github.ref }}
     permissions:
       contents: write
     uses: InnK-Addons/.github/.github/workflows/addon-release.yml@main
     with:
+      client: reborn
+      name: Details
       main: Details
+      folders: Details Details_3DModelsPaths Details_ChartViewer Details_DataStorage Details_DeathGraphs Details_EncounterDetails Details_TimeLine Details_TinyThreat

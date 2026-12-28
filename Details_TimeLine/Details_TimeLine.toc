@@ -1,10 +1,10 @@
-## Interface: 30300
+## Interface: 50400
+## Version: 1.069
 ## Title: |cFF9B59B6D|cFFAA77CCe|cFFBB99DDt|cFFAA77CCa|cFF9B59B6i|cFFAA77CCl|cFFBB99DDs|cFFAA77CC!|cFFDDBBEE Time Line|r
 ## Notes: Show debuff, cooldown, enemy casts and enemy debuffs on a clear timeline.
 ## Notes-ruRU: Показывает дебаффы, время использования спобосностей, заклинания врагов и дебаффы врагов на временной шкале.
 ## Author: Accidev
-## RequiredDeps: Details
-## OptionalDeps: Ace3
+## RequiredDeps: !InnK-Libs, Details
 ## SavedVariablesPerCharacter: DetailsTimeLineDB
 
 locales\enUS.lua

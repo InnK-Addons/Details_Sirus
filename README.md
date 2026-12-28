@@ -1,14 +1,20 @@
-# Details! для Sirus
+![Details!](https://raw.githubusercontent.com/InnK-Addons/.github/main/banners/Details_Sirus.webp)
 
-Незаменимый инструмент, чтобы произвести впечатление на ту самую девчонку в вашем рейде.
+# Details! для Sirus Reborn
 
-[История изменений](CHANGELOG.md) · [Скачать последнюю версию](https://github.com/InnK-Addons/Details_Sirus/releases/latest)
+Показывает урон, лечение, поглощения и полученные ресурсы за каждый бой. В окне игрока можно сравнить способности и цели, в том числе урон питомцев.
+
+[История изменений](CHANGELOG.md) · [Сборки для Reborn](https://github.com/InnK-Addons/Details_Sirus/releases?q=reborn) · [Версия для 3.3.5а](https://github.com/InnK-Addons/Details_Sirus/tree/master)
 
 ## Установка
 
-Установите [!InnK-Libs](https://github.com/InnK-Addons/InnK-Libs/releases/latest) и включите его в списке модификаций. Работа проверена с версией 1.3.1. Папки `!InnK-Libs` и `Details` должны лежать рядом в `Interface\AddOns`. После первой установки полностью перезапустите клиент.
+1. Установите [!InnK-Libs для Reborn](https://github.com/InnK-Addons/InnK-Libs/releases?q=reborn). Все восемь модулей требуют эту библиотеку. Работа проверена с [версией 0.2.0](https://github.com/InnK-Addons/InnK-Libs/releases/tag/reborn-v0.2.0).
+2. Распакуйте архив Details со словом `reborn` в названии в `Interface\AddOns`. Папки `!InnK-Libs`, `Details` и `Details_*` должны лежать рядом.
+3. Перезапустите Reborn и откройте настройки командой `/details options`.
 
-Details использует общие библиотеки для определения специализации, сжатия, обмена данными и построения графиков. В комплекте остаются DetailsFramework и NickTag.
+Ace3, LibSharedMedia, LibDeflate, LibGroupTalents, LibGraph и другие общие библиотеки загружаются из !InnK-Libs. В комплекте Details остаются собственные компоненты интерфейса DetailsFramework, NickTag и каталог 3D-моделей.
+
+Сборка рассчитана на клиент 5.4.8. В разделе ресурсов у монаха отдельно отображаются ци и энергия. Информация о специализации появляется после распределения талантов. Для создания индикаторов нужна [WeakAuras для Reborn](https://github.com/InnK-Addons/WeakAuras-Sirus.su/releases?q=reborn).
 
 ## Сравнение игроков
 
