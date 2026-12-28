@@ -305,10 +305,11 @@ end
 local track_container_specs = function (container, spelllist)
 	for _, actor in container:ListActors() do
 		if (actor:IsPlayer()) then
-			for spellid, spell in pairs (actor:GetSpellList()) do
-				if (spelllist [spell.id]) then
-					actor.spec = spelllist [spell.id]
-					_detalhes.cached_specs [actor.serial] = actor.spec
+			for spellid in pairs (actor:GetSpellList()) do
+				local spec = spelllist[spellid]
+				if (spec and actor.serial and (not DetailsFramework.ClassSpecs[actor.classe] or DetailsFramework:IsSpecFromClass(actor.classe, spec))) then
+					actor.spec = spec
+					_detalhes.cached_specs [actor.serial] = spec
 					break
 				end
 			end
@@ -338,55 +339,40 @@ function _detalhes:TrackSpecsNow (track_everything)
 
 end
 
-function _detalhes:ResetSpecCache (forced)
+local function cacheUnitSpec(unit)
+	local guid = UnitGUID(unit)
+	if not guid then
+		return
+	end
 
-	local isininstance = IsInInstance()
-
-	if (forced or (not isininstance and not _detalhes.in_group)) then
-		table.wipe (_detalhes.cached_specs)
-
-		if (_detalhes.track_specs) then
-			local my_spec = DetailsFramework.GetSpecialization()
-			if (type (my_spec) == "number") then
-				local spec_number = DetailsFramework.GetSpecializationInfo (my_spec)
-				if (type (spec_number) == "number") then
-					local pguid = UnitGUID (_detalhes.playername)
-					if (pguid) then
-						_detalhes.cached_specs [pguid] = spec_number
-					end
-				end
-			end
-		end
-
-	elseif (_detalhes.in_group and not isininstance) then
-		table.wipe (_detalhes.cached_specs)
-
-		if (_detalhes.track_specs) then
-			if (IsInRaid()) then
-				local c_combat_dmg = _detalhes.tabela_vigente [1]
-				local c_combat_heal = _detalhes.tabela_vigente [2]
-				for i = 1, GetNumGroupMembers(), 1 do
-					local name = GetUnitName ("raid" .. i, true)
-					local index = c_combat_dmg._NameIndexTable [name]
-					if (index) then
-						local actor = c_combat_dmg._ActorTable [index]
-						if (actor and actor.grupo and actor.spec) then
-							_detalhes.cached_specs [actor.serial] = actor.spec
-						end
-					else
-						index = c_combat_heal._NameIndexTable [name]
-						if (index) then
-							local actor = c_combat_heal._ActorTable [index]
-							if (actor and actor.grupo and actor.spec) then
-								_detalhes.cached_specs [actor.serial] = actor.spec
-							end
-						end
-					end
-				end
+	local _, class = UnitClass(unit)
+	local spec = DetailsFramework.GetSpecializationID(class, DetailsFramework.GetSpecialization(unit))
+	if not spec and not UnitIsUnit(unit, "player") then
+		-- The roster may have changed before the talent data arrived.
+		local name = GetUnitName(unit, true)
+		for attribute = 1, 2 do
+			local container = _detalhes.tabela_vigente and _detalhes.tabela_vigente[attribute]
+			local actor = container and container._ActorTable[container._NameIndexTable[name]]
+			if actor and actor.serial == guid and DetailsFramework:IsSpecFromClass(class, actor.spec) then
+				spec = actor.spec
+				break
 			end
 		end
 	end
+	if spec then
+		_detalhes.cached_specs[guid] = spec
+	end
+end
 
+function _detalhes:ResetSpecCache (forced)
+	if not forced and IsInInstance() then
+		return
+	end
+
+	table.wipe(_detalhes.cached_specs)
+	if _detalhes.track_specs then
+		DetailsFramework:GroupIterator(cacheUnitSpec)
+	end
 end
 
 function _detalhes:RefreshUpdater (suggested_interval)
@@ -1374,7 +1360,7 @@ function _detalhes:StoreEncounter (combat)
 						player_name = player_name .. "-" .. player_realm
 					end
 
-					local _, _, class = UnitClass (player_name)
+					local _, _, class = UnitClass ("raid" .. i)
 
 					local guid = UnitGUID ("raid" .. i)
 					local ilvl = C_Inspect.GetAvgItemLevel ("raid" .. i) or _detalhes.item_level_pool [guid] and _detalhes.item_level_pool [guid].ilvl or 0
@@ -1511,17 +1497,12 @@ function _detalhes:IlvlFromNetwork (player, realm, core, serialNumber, itemLevel
 	end
 
 	--> older versions of details wont send serial nor talents nor spec
-	if (not serialNumber or not itemLevel or not talentsSelected or not currentSpec) then
-		--if any data is invalid, abort
+	if (type(serialNumber) ~= "string" or not C_GUID.IsPlayer(serialNumber) or not itemLevel or not talentsSelected or not currentSpec) then
 		return
 	end
 
 	--> won't inspect this actor
 	_detalhes.trusted_characters [serialNumber] = true
-
-	if (type (serialNumber) ~= "string") then
-		return
-	end
 
 	--store the item level
 	if (type (itemLevel) == "number") then
@@ -1536,7 +1517,7 @@ function _detalhes:IlvlFromNetwork (player, realm, core, serialNumber, itemLevel
 	end
 
 	--store the spec the player is playing
-	if (type (currentSpec) == "number") then
+	if (_detalhes.SpecIDToClass[currentSpec]) then
 		_detalhes.cached_specs [serialNumber] = currentSpec
 	end
 end
@@ -1572,8 +1553,17 @@ inspect_frame:SetScript ("OnEvent", function (self, event, guid)
 		ilvl_core:CancelTimer (t [2])
 	end
 
-	local unitid = UnitTokenFromGUID (guid)
-	if (unitid and (UnitInRaid (unitid) or UnitInParty (unitid))) then
+	-- A group slot can change owner while the server is replying.
+	local unitid = t and t[1]
+	if not unitid or UnitGUID(unitid) ~= guid then
+		unitid = nil
+		DetailsFramework:GroupIterator(function(unit)
+			if UnitGUID(unit) == guid then
+				unitid = unit
+			end
+		end)
+	end
+	if unitid then
 		ilvl_core:CalcItemLevel (unitid, guid)
 	end
 end)
@@ -1612,20 +1602,12 @@ end
 function ilvl_core:QueryInspect (unitName, callback, param1)
 	local unitid
 
-	if (IsInRaid()) then
-		for i = 1, GetNumGroupMembers() do
-			if (GetUnitName ("raid" .. i, true) == unitName) then
-				unitid = "raid" .. i
-				break
+	if IsInGroup() then
+		DetailsFramework:GroupIterator(function(unit)
+			if GetUnitName(unit, true) == unitName then
+				unitid = unit
 			end
-		end
-	elseif (IsInGroup()) then
-		for i = 1, GetNumPartyMembers() do
-			if (GetUnitName ("party" .. i, true) == unitName) then
-				unitid = "party" .. i
-				break
-			end
-		end
+		end)
 	else
 		unitid = unitName
 	end
@@ -1666,39 +1648,28 @@ function ilvl_core:Loop()
 		return
 	end
 
-	local members_amt = GetNumGroupMembers()
-	if (ilvl_core.raid_id > members_amt) then
+	local raid = IsInRaid()
+	local members_amt = raid and GetNumGroupMembers() or GetNumSubgroupMembers()
+	if members_amt == 0 then
+		return
+	end
+	if ilvl_core.raid_id > members_amt then
 		ilvl_core.raid_id = 1
 	end
 
-	local unitid
-	if (IsInRaid()) then
-		unitid = "raid" .. ilvl_core.raid_id
-	elseif (IsInGroup()) then
-		unitid = "party" .. ilvl_core.raid_id
-	else
-		return
-	end
-
-	local guid = UnitGUID (unitid)
-	if (not guid) then
-		ilvl_core.raid_id = ilvl_core.raid_id + 1
-		return
-	end
-
-	--> if already inspecting or the actor is in the list of trusted actors
-	if (inspecting [guid] or _detalhes.trusted_characters [guid]) then
+	local unitid = (raid and "raid" or "party") .. ilvl_core.raid_id
+	ilvl_core.raid_id = ilvl_core.raid_id + 1
+	local guid = UnitGUID(unitid)
+	if not guid or inspecting[guid] or _detalhes.trusted_characters[guid] then
 		return
 	end
 
 	local ilvl_table = _detalhes.ilevel:GetIlvl (guid)
 	if (ilvl_table and ilvl_table.time + 3600 > time()) then
-		ilvl_core.raid_id = ilvl_core.raid_id + 1
 		return
 	end
 
 	ilvl_core:GetItemLevel (unitid, guid)
-	ilvl_core.raid_id = ilvl_core.raid_id + 1
 end
 
 local can_start_loop = function()

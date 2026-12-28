@@ -125,6 +125,7 @@ function _detalhes.network.HighFive_DataReceived (player, realm, core_version, u
 end
 
 function _detalhes.network.Cloud_Request (player, realm, core_version, ...)
+	if not _detalhes.in_combat then return end
 	if (_detalhes.debug) then
 		_detalhes:Msg ("(debug)", player, _detalhes.host_of, _detalhes:CaptureIsAllEnabled(), core_version == _detalhes.realversion)
 	end
@@ -143,7 +144,7 @@ function _detalhes.network.Cloud_Request (player, realm, core_version, ...)
 end
 
 function _detalhes.network.Cloud_Found (player, realm, core_version, ...)
-	if (_detalhes.host_by) then
+	if not _detalhes.in_combat or _detalhes.host_by then
 		return
 	end
 
@@ -160,108 +161,97 @@ function _detalhes.network.Cloud_Found (player, realm, core_version, ...)
 	_detalhes.last_data_requested = _detalhes._tempo
 end
 
-function _detalhes.network.Cloud_DataRequest (player, realm, core_version, ...)
-	if (not _detalhes.host_of) then
-		return
-	end
+local captureKeys = {"damage", "heal", "energy", "miscdata"}
 
-	local atributo, subatributo = player, realm
+function _detalhes:NeedsCloudData (attribute, subAttribute)
+	local capture = captureKeys[attribute]
+	if not capture or not self:GetInternalSubAttributeName (attribute, subAttribute) then return false end
+	if not self:CaptureGet (capture) then return true end
+	-- Shield attribution requires aura events. Other healing rows are captured locally.
+	return attribute == 2 and subAttribute == 6 and not self:CaptureGet ("aura")
+end
 
-	local data
+function _detalhes.network.Cloud_DataRequest (atributo, subatributo)
+	if not _detalhes.in_combat or not _detalhes.host_of or not captureKeys[atributo] then return end
+
 	local atributo_name = _detalhes:GetInternalSubAttributeName (atributo, subatributo)
+	if not atributo_name then return end
+	local combat = _detalhes.tabela_vigente
+	local container = combat[atributo]._ActorTable
+	if #container == 0 then return end
 
-	if (atributo == 1) then
-		data = _detalhes.atributo_damage:RefreshWindow ({}, _detalhes.tabela_vigente, nil, { key = atributo_name, modo = _detalhes.modos.group })
-	elseif (atributo == 2) then
-		data = _detalhes.atributo_heal:RefreshWindow ({}, _detalhes.tabela_vigente, nil, { key = atributo_name, modo = _detalhes.modos.group })
-	elseif (atributo == 3) then
-		data = _detalhes.atributo_energy:RefreshWindow ({}, _detalhes.tabela_vigente, nil, { key = atributo_name, modo = _detalhes.modos.group })
-	elseif (atributo == 4) then
-		data = _detalhes.atributo_misc:RefreshWindow ({}, _detalhes.tabela_vigente, nil, { key = atributo_name, modo = _detalhes.modos.group })
-	else
-		return
+	local data, exportKey, count
+	local view = {sub_atributo = subatributo, showing = combat}
+	local options = {key = atributo_name, modo = _detalhes.modos.group}
+	if atributo == 1 then
+		data = _detalhes.atributo_damage:RefreshWindow (view, combat, nil, options)
+	elseif atributo == 2 then
+		data = _detalhes.atributo_heal:RefreshWindow (view, combat, nil, options)
+	elseif atributo == 3 then
+		options.key = "received"
+		local top
+		data, exportKey, top, count = _detalhes.atributo_energy:RefreshWindow (view, combat, nil, options)
+	elseif atributo == 4 then
+		data = _detalhes.atributo_misc:RefreshWindow (view, combat, nil, options)
 	end
 
-	if (data) then
-		local export = temp
-		local container = _detalhes.tabela_vigente [atributo]._ActorTable
-		for i = 1, _math_min (6, #container) do
-			local actor = container [i]
-			if (actor.grupo) then
-				export [#export+1] = {actor.nome, actor [atributo_name]}
+	if data then
+		local key = exportKey or atributo_name
+		for i = 1, _math_min (6, count or #container) do
+			local actor = container[i]
+			if actor.grupo and type (actor[key]) == "number" then
+				temp[#temp+1] = {actor.nome, actor[key]}
 			end
 		end
-			if (_detalhes.debug) then
-			
-			_detalhes:Msg ("(debug) requesting data from the cloud.")
-		end
-
-		_detalhes:SendCommMessage (DETAILS_PREFIX_NETWORK, _detalhes:Serialize (CONST_CLOUD_DATARC, atributo, atributo_name, export), "WHISPER", _detalhes.host_of)
+		_detalhes:SendCommMessage (DETAILS_PREFIX_NETWORK, _detalhes:Serialize (CONST_CLOUD_DATARC, atributo, atributo_name, temp), "WHISPER", _detalhes.host_of)
 		_table_wipe (temp)
 	end
 end
 
-function _detalhes.network.Cloud_DataReceived	(player, realm, core_version, ...)
-	local atributo, atributo_name, data = player, realm, core_version
-
-	local container = _detalhes.tabela_vigente [atributo]
-	if (_detalhes.debug) then
-		_detalhes:Msg ("(debug) received data from the cloud.")
+local function getCloudActor (container, name)
+	local actor = container:PegarCombatente (nil, name)
+	if actor then return actor end
+	if name == _detalhes.playername or name == _detalhes.playername .. "-" .. _GetRealmName() then
+		return container:PegarCombatente (UnitGUID ("player"), name, 0x511, true)
 	end
 
-	for i = 1, #data do
-		local _this = data [i]
-
-		local name = _this [1]
-		local actor = container:PegarCombatente (nil, name)
-
-		if (not actor) then
-			if (IsInRaid()) then
-				for i = 1, GetNumGroupMembers() do
-					if (name:find ("-")) then --> other realm
-						local nname, server = _UnitName ("raid"..i)
-						if (server and server ~= "") then
-							nname = nname.."-"..server
-						end
-						if (nname == name) then
-							actor = container:PegarCombatente (UnitGUID ("raid"..i), name, 0x514, true)
-							break
-						end
-					else
-						if (_UnitName ("raid"..i) == name) then
-							actor = container:PegarCombatente (UnitGUID ("raid"..i), name, 0x514, true)
-							break
-						end
-					end
-
-				end
-			elseif (IsInGroup()) then
-				for i = 1, GetNumPartyMembers() do
-					if (name:find ("-")) then --> other realm
-						local nname, server = _UnitName ("party"..i)
-						if (server and server ~= "") then
-							nname = nname.."-"..server
-						end
-						if (nname == name) then
-							actor = container:PegarCombatente (UnitGUID ("party"..i), name, 0x514, true)
-							break
-						end
-					else
-						if (_UnitName ("party"..i) == name or _detalhes.playername == name) then
-							actor = container:PegarCombatente (UnitGUID ("party"..i), name, 0x514, true)
-							break
-						end
-					end
-				end
-			end
+	local raid = IsInRaid()
+	local count = raid and GetNumGroupMembers() or GetNumSubgroupMembers()
+	for i = 1, count do
+		local unit = (raid and "raid" or "party") .. i
+		local member, realm = _UnitName (unit)
+		if member and (name == member or (realm and realm ~= "" and name == member .. "-" .. realm)) then
+			return container:PegarCombatente (UnitGUID (unit), name, raid and 0x514 or 0x512, true)
 		end
+	end
+end
 
-		if (actor) then
-			actor [atributo_name] = _this [2]
-			container.need_refresh = true
-		else
-					if (_detalhes.debug) then
-				_detalhes:Msg ("(debug) actor not found on cloud data received", name, atributo_name)
+function _detalhes.network.Cloud_DataReceived (atributo, atributo_name, data)
+	if not _detalhes.in_combat or not _detalhes.host_by or not captureKeys[atributo] or type (data) ~= "table" then return end
+
+	local subAttribute
+	for index, key in ipairs (_detalhes.sub_atributos[atributo].internal) do
+		if key == atributo_name then
+			subAttribute = index
+			break
+		end
+	end
+	if not subAttribute or not _detalhes:NeedsCloudData (atributo, subAttribute) then return end
+
+	local powerType = atributo == 3 and _detalhes.atributo_energy.power_types[subAttribute]
+	local combat = _detalhes.tabela_vigente
+	local container = combat[atributo]
+	for i = 1, _math_min (6, #data) do
+		local row = data[i]
+		if type (row) == "table" and type (row[1]) == "string" and type (row[2]) == "number" and row[2] >= 0 then
+			local actor = getCloudActor (container, row[1])
+			if actor then
+				if atributo == 3 then
+					actor:SetCloudReceived (combat, powerType, row[2])
+				else
+					actor[atributo_name] = row[2]
+				end
+				container.need_refresh = true
 			end
 		end
 	end
@@ -355,7 +345,7 @@ function _detalhes.network.GuildSync (player, realm, core_version, type, data)
 			sending = {lastSent = GetTime()}
 			guildSyncSending [player] = sending
 
-			local task = C_Timer:NewTicker (4, function (task)
+			local task = C_Timer.NewTicker (4, function (task)
 				task.TickID = task.TickID + 1
 				local data = task.EncounterData [task.TickID]
 
@@ -524,7 +514,7 @@ end
 --> cloud
 
 function _detalhes:SendCloudRequest()
-	_detalhes:SendRaidData (_detalhes.network.ids.CLOUD_REQUEST)
+	if self.in_combat then self:SendRaidOrPartyData (self.network.ids.CLOUD_REQUEST) end
 end
 
 function _detalhes:ScheduleSendCloudRequest()
@@ -532,29 +522,13 @@ function _detalhes:ScheduleSendCloudRequest()
 end
 
 function _detalhes:RequestCloudData()
-	_detalhes.last_data_requested = _detalhes._tempo
-
-	if (not _detalhes.host_by) then
-		return
-	end
-
-	for index = 1, #_detalhes.tabela_instancias do
-		local instancia = _detalhes.tabela_instancias [index]
-		if (instancia.ativa) then
-			local atributo = instancia.atributo
-			if (atributo == 1 and not _detalhes:CaptureGet ("damage")) then
-				_detalhes:SendCommMessage (DETAILS_PREFIX_NETWORK, _detalhes:Serialize (CONST_CLOUD_DATARQ, atributo, instancia.sub_atributo), "WHISPER", _detalhes.host_by)
-				break
-			elseif (atributo == 2 and (not _detalhes:CaptureGet ("heal") or _detalhes:CaptureGet ("aura"))) then
-				_detalhes:SendCommMessage (DETAILS_PREFIX_NETWORK, _detalhes:Serialize (CONST_CLOUD_DATARQ, atributo, instancia.sub_atributo), "WHISPER", _detalhes.host_by)
-				break
-			elseif (atributo == 3 and not _detalhes:CaptureGet ("energy")) then
-				_detalhes:SendCommMessage (DETAILS_PREFIX_NETWORK, _detalhes:Serialize (CONST_CLOUD_DATARQ, atributo, instancia.sub_atributo), "WHISPER", _detalhes.host_by)
-				break
-			elseif (atributo == 4 and not _detalhes:CaptureGet ("miscdata")) then
-				_detalhes:SendCommMessage (DETAILS_PREFIX_NETWORK, _detalhes:Serialize (CONST_CLOUD_DATARQ, atributo, instancia.sub_atributo), "WHISPER", _detalhes.host_by)
-				break
-			end
+	if not self.in_combat or not self.host_by then return end
+	self.last_data_requested = self._tempo
+	for index = 1, #self.tabela_instancias do
+		local instancia = self.tabela_instancias[index]
+		if instancia.ativa and self:NeedsCloudData (instancia.atributo, instancia.sub_atributo) then
+			self:SendCommMessage (DETAILS_PREFIX_NETWORK, self:Serialize (CONST_CLOUD_DATARQ, instancia.atributo, instancia.sub_atributo), "WHISPER", self.host_by)
+			break
 		end
 	end
 end

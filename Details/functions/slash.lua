@@ -339,7 +339,8 @@ function SlashCmdList.DETAILS (msg, editbox)
 		print ("moving...")
 
 		local instance = _detalhes.tabela_instancias [1]
-		instance.baseframe:ClearAndSetPoint ("LEFT", DetailsWelcomeWindow, "RIGHT", 10, 0)
+		instance.baseframe:ClearAllPoints()
+		instance.baseframe:SetPoint ("LEFT", DetailsWelcomeWindow, "RIGHT", 10, 0)
 
 	elseif (msg == "time") then
 		print ("GetTime()", GetTime())
@@ -395,7 +396,7 @@ function SlashCmdList.DETAILS (msg, editbox)
 			scanTool:SetOwner (WorldFrame, "ANCHOR_NONE")
 		end
 
-		function getPetOwner (petName)
+		local function getPetOwner (petName)
 			local scanTool = _G.DetailsScanTooltip
 			local scanText = _G ["DetailsScanTooltipTextLeft2"] -- This is the line with <[Player]'s Pet>
 
@@ -602,31 +603,31 @@ function SlashCmdList.DETAILS (msg, editbox)
 
 		print (Loc ["STRING_DETAILS1"] .. "highfive sent, HI!")
 
-		C_Timer:After (0.3, function()
+		C_Timer.After (0.3, function()
 			Details.RefreshUserList()
 		end)
-		C_Timer:After (0.6, function()
+		C_Timer.After (0.6, function()
 			Details.RefreshUserList (true)
 		end)
-		C_Timer:After (0.9, function()
+		C_Timer.After (0.9, function()
 			Details.RefreshUserList (true)
 		end)
-		C_Timer:After (1.3, function()
+		C_Timer.After (1.3, function()
 			Details.RefreshUserList (true)
 		end)
-		C_Timer:After (1.6, function()
+		C_Timer.After (1.6, function()
 			Details.RefreshUserList (true)
 		end)
-		C_Timer:After (3, function()
+		C_Timer.After (3, function()
 			Details.RefreshUserList (true)
 		end)
-		C_Timer:After (4, function()
+		C_Timer.After (4, function()
 			Details.RefreshUserList (true)
 		end)
-		C_Timer:After (5, function()
+		C_Timer.After (5, function()
 			Details.RefreshUserList (true)
 		end)
-		C_Timer:After (8, function()
+		C_Timer.After (8, function()
 			Details.RefreshUserList (true)
 		end)
 
@@ -913,7 +914,7 @@ Damage Update Status: @INSTANCEDAMAGESTATUS
 
 		bar:SetTimer (start, fim)
 
-		--C_Timer:After (5, function() bar:CancelTimerBar() end)
+		--C_Timer.After (5, function() bar:CancelTimerBar() end)
 
 
 	elseif (msg == "scroll" or msg == "scrolldamage" or msg == "scrolling") then
@@ -1168,7 +1169,8 @@ function Details:UpdateUserPanel (usersTable)
 		DetailsUserPanel:SetSize (707, 505)
 		DetailsUserPanel:SetTitle ("Details! Version Check")
 		DetailsUserPanel.Data = {}
-		DetailsUserPanel:ClearAndSetPoint ("LEFT", UIParent, "LEFT", 10, 0)
+		DetailsUserPanel:ClearAllPoints()
+		DetailsUserPanel:SetPoint ("LEFT", UIParent, "LEFT", 10, 0)
 		DetailsUserPanel:Hide()
 
 		Details.UserPanel = DetailsUserPanel

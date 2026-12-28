@@ -17,7 +17,10 @@ local _bit_band = bit.band --lua local
 
 local _GetInstanceInfo = GetInstanceInfo --wow api local
 local _GetCurrentMapAreaID = GetCurrentMapAreaID --wow api local
-local _GetInstanceDifficulty = GetInstanceDifficulty --wow api local
+local function GetDifficultyID()
+	local _, _, difficulty = GetInstanceInfo()
+	return difficulty
+end
 local _UnitExists = UnitExists --wow api local
 local _UnitGUID = UnitGUID --wow api local
 local _GetTime = GetTime
@@ -100,7 +103,7 @@ local boss_found = function(index, name, zone, mapid, diff, encounterid)
 		encounter = name,
 		zone = zone,
 		mapid = mapid,
-		diff = (diff and diff > 0) and diff or _GetInstanceDifficulty(),
+		diff = (diff and diff > 0) and diff or GetDifficultyID(),
 		diff_string = inst_diff_string,
 		ej_instance_id = 0,
 		id = encounterid or _detalhes:GetBossEncounter(mapid, index),
@@ -135,7 +138,7 @@ function _detalhes:ReadBossFrames(counter)
 				local serial = _detalhes:GetNpcIdFromGuid(guid)
 				if serial then
 					local ZoneName = _GetInstanceInfo()
-					local DifficultyID = _GetInstanceDifficulty()
+					local DifficultyID = GetDifficultyID()
 					local ZoneMapID = _GetCurrentMapAreaID()
 					local BossIds = _detalhes:GetBossIds(ZoneMapID)
 					if BossIds then
@@ -163,7 +166,7 @@ function _detalhes:FindBoss()
 
 	local ZoneName, InstanceType = _GetInstanceInfo()
 	local ZoneMapID = _GetCurrentMapAreaID()
-	local DifficultyID = _GetInstanceDifficulty()
+	local DifficultyID = GetDifficultyID()
 	local BossIds = _detalhes:GetBossIds(ZoneMapID)
 
 	if BossIds then
@@ -208,23 +211,24 @@ local check_for_encounter_start = function()
 		return
 	end
 
-	for i = 0, math.max(GetNumRaidMembers(), GetNumPartyMembers()) do
+	local raid = IsInRaid()
+	for i = 0, (raid and GetNumGroupMembers() or GetNumSubgroupMembers()) do
 		local unit_id, unit_target
 		if i == 0 then
 			unit_id = "player"
 			unit_target = "target"
 		else
-			unit_id = (((GetNumRaidMembers() == 0) and "party") or "raid") .. i
+			unit_id = (raid and "raid" or "party") .. i
 			unit_target = unit_id .. "target"
 		end
 
 		local guid = UnitGUID(unit_target)
-		if guid and not UnitIsDeadOrGhost(unit_target) and not _detalhes:IsDefeatedBoss(guid) and (bit.band(guid:sub(1, 5), 0x00F) == 3 or bit.band(guid:sub(1, 5), 0x00F) == 5) then
-			local encounterID = tonumber(guid:sub(8, 12), 16)
+		if guid and not UnitIsDeadOrGhost(unit_target) and not _detalhes:IsDefeatedBoss(guid) and (C_GUID.IsCreature(guid) or C_GUID.IsVehicle(guid)) then
+			local encounterID = _detalhes:GetNpcIdFromGuid(guid)
 			local bossindex = boss_ids[encounterID]
 			if bossindex and UnitAffectingCombat(unit_id) then
 				local _, _, _, _, maxPlayers = GetInstanceInfo()
-				local difficulty = GetInstanceDifficulty()
+				local difficulty = GetDifficultyID()
 				_detalhes.parser_functions:ENCOUNTER_START(_detalhes:GetBossEncounter(mapid, bossindex) or encounterID, _detalhes:GetBossName(mapid, bossindex), difficulty, maxPlayers)
 				break
 			elseif bossindex then
@@ -269,7 +273,7 @@ function _detalhes:EntrarEmCombate(...)
 	_detalhes.tabela_vigente:seta_data(_detalhes._detalhes_props.DATA_TYPE_START) --seta na tabela do combate a data do inicio do combate -- setup time data
 	if check_combat then
 		local counter = _detalhes.tabela_vigente.combat_counter
-		C_Timer:After(3, function()
+		C_Timer.After(3, function()
 			if _detalhes.in_combat and _detalhes.tabela_vigente.combat_counter == counter then
 				check_for_encounter_start()
 			end
@@ -417,7 +421,7 @@ function _detalhes:SairDoCombate(bossKilled, from_encounter_end)
 		local encounterID, encounterName, difficultyID, raidSize, endStatus = unpack(from_encounter_end)
 		if encounterID then
 			local ZoneName, InstanceType, _, DifficultyName = GetInstanceInfo()
-			local DifficultyID = _GetInstanceDifficulty()
+			local DifficultyID = GetDifficultyID()
 			local ZoneMapID = _GetCurrentMapAreaID()
 
 			local _, boss_index = _detalhes:GetBossEncounterDetailsFromEncounterId(ZoneMapID, encounterID)
@@ -451,7 +455,7 @@ function _detalhes:SairDoCombate(bossKilled, from_encounter_end)
 		combat.discard_segment = true
 	end
 
-	C_Timer:After(1, _detalhes.ScheduleSyncPlayerActorData)
+	C_Timer.After(1, _detalhes.ScheduleSyncPlayerActorData)
 
 	--if this segment isn't a boss fight
 	if not _detalhes.tabela_vigente.is_boss then
@@ -660,7 +664,7 @@ end
 
 -- TEMP
 function _detalhes:GetPlayersInArena()
-	local aliados = GetNumPartyMembers()
+	local aliados = GetNumSubgroupMembers()
 	for i = 1, aliados do
 		local role = UnitGroupRolesAssigned("party"..i)
 		if role ~= "NONE" then
@@ -1045,7 +1049,8 @@ local function UpdateModelFrame(frame,unit)
 	local element = frame.model
 	element:SetSize(x,y)
 	-- frame.model:SetAllPoints(frame)
-	element:ClearAndSetPoint("CENTER", frame, "TOP",0,y/2)
+	element:ClearAllPoints()
+	element:SetPoint("CENTER", frame, "TOP",0,y/2)
 	local isAvailable
 	if unit then
 		isAvailable = UnitIsConnected(unit) and UnitIsVisible(unit)

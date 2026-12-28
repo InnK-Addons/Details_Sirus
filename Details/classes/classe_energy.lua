@@ -29,7 +29,6 @@ local atributo_energy =		_detalhes.atributo_energy
 local container_energy = _detalhes.container_type.CONTAINER_ENERGY_CLASS
 
 local modo_GROUP = _detalhes.modos.group
-local modo_ALL = _detalhes.modos.all
 
 local class_type = _detalhes.atributos.e_energy
 
@@ -54,16 +53,14 @@ function atributo_energy:NovaTabela (serial, nome, link)
 
 	--> constructor
 
-	local alphabetical = _detalhes:GetOrderNumber (nome)
-
 	local _new_energyActor = {
 
 		last_event = 0,
 		tipo = class_type,
 
-		total = alphabetical,
-		passiveover = alphabetical,
-		received = alphabetical,
+		total = 0,
+		passiveover = 0,
+		received = 0,
 
 		last_value = nil,
 
@@ -77,43 +74,39 @@ function atributo_energy:NovaTabela (serial, nome, link)
 	return _new_energyActor
 end
 
---> power types sort
-
-local power_table = {0, 1, 3, 6}
-local power_type
-
-local sort_energy = function (t1, t2)
-	if (t1.powertype == power_type and t2.powertype == power_type) then
-		return t1.received > t2.received
-	elseif (t1.powertype == power_type) then
-		return true
-	elseif (t2.powertype == power_type) then
-		return false
-	else
-		return t1.received > t2.received
+-- Keep one actor per unit. The first resource retains the legacy layout.
+-- Secondary resources can use the same spell and target without sharing totals.
+function atributo_energy:GetPowerData (powerType, create)
+	if not self.powertype and create then
+		self.powertype = powerType
 	end
+	if self.powertype == powerType then
+		return self
+	end
+
+	local data = self.otherPowers and self.otherPowers[powerType]
+	if not data and create then
+		data = {
+			powertype = powerType,
+			total = 0,
+			received = 0,
+			targets = {},
+			spells = container_habilidades:NovoContainer (container_energy),
+		}
+		self.otherPowers = self.otherPowers or {}
+		self.otherPowers[powerType] = data
+	end
+	return data
 end
 
-local sort_energy_group = function (t1, t2)
-	if (t1.grupo and t2.grupo) then
-		if (t1.powertype == power_type and t2.powertype == power_type) then
-			return t1.received > t2.received
-		elseif (t1.powertype == power_type) then
-			return true
-		elseif (t2.powertype == power_type) then
-			return false
-		else
-			return t1.received > t2.received
-		end
-	else
-		if (t1.grupo) then
-			return true
-		elseif (t2.grupo) then
-			return false
-		else
-			return t1.received > t2.received
-		end
+local power_table = {0, 1, 3, 6, 2, 12}
+atributo_energy.power_types = power_table
+
+local function sort_energy (a, b)
+	if a.report_value == b.report_value then
+		return a.nome < b.nome
 	end
+	return a.report_value > b.report_value
 end
 
 --> refresh function
@@ -131,60 +124,30 @@ function atributo_energy:RefreshWindow (instancia, tabela_do_combate, forcar, ex
 
 	local sub_atributo = instancia.sub_atributo
 	local conteudo = showing._ActorTable
-	local amount = #conteudo
+	local amount = 0
 	local modo = instancia.modo
+	local power_type = power_table [sub_atributo]
+	local field = "received"
+	if _type (exportar) == "table" then
+		field = exportar.key or field
+		modo = exportar.modo or modo
+	end
 
-	power_type = power_table [sub_atributo]
-
-	keyName = "received"
-
-	if (exportar) then
-		if (_type (exportar) == "boolean") then
-			--keyName = "received"
+	-- Reports and bars read the same value from the sorted actor list.
+	keyName = "report_value"
+	for _, actor in _ipairs (conteudo) do
+		local data = actor:GetPowerData (power_type)
+		local value = data and data[field] or 0
+		if value >= 1 and (modo ~= modo_GROUP or actor.grupo) then
+			amount = amount + 1
+			total = total + value
+			actor.report_value = value
 		else
-			keyName = exportar.key
-			modo = exportar.modo
+			actor.report_value = 0
 		end
-	else
-		--keyName = "received"
 	end
-
-	if (modo == modo_ALL) then
-		_table_sort (conteudo, sort_energy)
-		for i = amount, 1, -1 do
-			if (conteudo[i].received < 1) then
-				amount = amount-1
-			elseif (conteudo[i].powertype ~= power_type) then
-				amount = amount-1
-			else
-				break
-			end
-		end
-
-		total = tabela_do_combate.totals [class_type] [power_type]
-		instancia.top = conteudo[1].received
-	elseif (modo == modo_GROUP) then
-		_table_sort (conteudo, sort_energy_group)
-
-		for index, player in _ipairs (conteudo) do
-			if (player.grupo) then
-				if (player.received < 1) then
-					amount = index - 1
-					break
-				elseif (player.powertype ~= power_type) then
-					amount = index - 1
-					break
-				end
-
-				total = total + player.received
-			else
-				amount = index-1
-				break
-			end
-		end
-		instancia.top = conteudo[1].received
-	end
-
+	_table_sort (conteudo, sort_energy)
+	instancia.top = conteudo[1].report_value
 	showing:remapear()
 
 	if (exportar) then
@@ -217,6 +180,9 @@ function atributo_energy:RefreshWindow (instancia, tabela_do_combate, forcar, ex
 
 	if (following) then
 		myPos = showing._NameIndexTable [_detalhes.playername]
+		if myPos and myPos > amount then
+			myPos = nil
+		end
 	end
 
 	local combat_time = instancia.showing:GetCombatTime()
@@ -361,13 +327,16 @@ function atributo_energy:AtualizaBarra (instancia, barras_container, qual_barra,
 	if (not bars_show_data [1]) then
 		formated_energy = ""
 	end
-	if (not bars_show_data [3]) then
+	if (not bars_show_data [3] or not porcentagem) then
 		porcentagem = ""
 	else
 		porcentagem = porcentagem .. "%"
 	end
 
-	local rightText = formated_energy .. bars_brackets[1] .. porcentagem .. bars_brackets[2]
+	local rightText = formated_energy
+	if porcentagem ~= "" then
+		rightText = rightText .. bars_brackets[1] .. porcentagem .. bars_brackets[2]
+	end
 	if (UsingCustomRightText) then
 		esta_barra.texto_direita:SetText (_string_replace (instancia.row_info.textR_custom_text, formated_energy, "", porcentagem, self, instancia.showing, instancia, rightText))
 	else
@@ -441,19 +410,21 @@ function atributo_energy:ToolTipRegenRecebido (instancia, numero, barra, keydown
 		r, g, b = unpack (_detalhes.class_colors [self.classe])
 	end
 
-	local powertype = self.powertype
 	local tabela_do_combate = instancia.showing
 	local container = tabela_do_combate [class_type]
-	local total_regenerado = self.received
+	local selected = self:GetPowerData (power_table[instancia.sub_atributo])
+	if not selected or selected.received <= 0 then return end
+	local total_regenerado = selected.received
 	local name = self.nome
 
 	--> spells:
 	local i = 1
 
 	for index, actor in _ipairs (container._ActorTable) do
-		if (actor.powertype == powertype) then
+		local data = actor:GetPowerData (selected.powertype)
+		if data then
 
-			for spellid, spell in _pairs (actor.spells._ActorTable) do
+			for spellid, spell in _pairs (data.spells._ActorTable) do
 				local on_self = spell.targets [name]
 				if (on_self) then
 					local already_tracked = energy_tooltips_hash [spellid]
@@ -521,9 +492,10 @@ function atributo_energy:ToolTipRegenRecebido (instancia, numero, barra, keydown
 	i = 1
 
 	for index, actor in _ipairs (container._ActorTable) do
-		if (actor.powertype == powertype) then
+		local data = actor:GetPowerData (selected.powertype)
+		if data then
 
-			local on_self = actor.targets [name]
+			local on_self = data.targets [name]
 			if (on_self) then
 				local t = energy_tooltips_table [i]
 				if (not t) then
@@ -635,17 +607,19 @@ function atributo_energy:MontaInfoRegenRecebido()
 	local tabela_do_combate = instancia.showing
 	local container = tabela_do_combate [class_type]
 
-	local total_regenerado = self.received
+	local selected = self:GetPowerData (power_table[instancia.sub_atributo])
+	if not selected or selected.received <= 0 then return end
+	local total_regenerado = selected.received
 	local my_name = self.nome
-	local powertype = self.powertype
 
 	--> spells:
 	local i = 1
 
 	for index, actor in _ipairs (container._ActorTable) do
-		if (actor.powertype == powertype) then
+		local data = actor:GetPowerData (selected.powertype)
+		if data then
 
-			for spellid, spell in _pairs (actor.spells._ActorTable) do
+			for spellid, spell in _pairs (data.spells._ActorTable) do
 				local on_self = spell.targets [my_name]
 
 				if (on_self) then
@@ -709,9 +683,10 @@ function atributo_energy:MontaInfoRegenRecebido()
 	i = 1
 
 	for index, actor in _ipairs (container._ActorTable) do
-		if (actor.powertype == powertype) then
+		local data = actor:GetPowerData (selected.powertype)
+		if data then
 
-			local on_self = actor.targets [my_name]
+			local on_self = data.targets [my_name]
 			if (on_self) then
 				local t = energy_tooltips_table [i]
 				if (not t) then
@@ -774,17 +749,19 @@ function atributo_energy:MontaDetalhesRegenRecebido (nome, barra)
 	local tabela_do_combate = info.instancia.showing
 	local container = tabela_do_combate [class_type]
 
-	local total_regenerado = self.received
+	local selected = self:GetPowerData (power_table[instancia.sub_atributo])
+	if not selected or selected.received <= 0 then return end
+	local total_regenerado = selected.received
 
 	local spellid = nome
 	local who_name = self.nome
-	local powertype = self.powertype
 
 	--> who is regenerating with the spell -> nome
 
 	for index, actor in _ipairs (container._ActorTable) do
-		if (actor.powertype == powertype) then
-			local spell = actor.spells._ActorTable [spellid]
+		local data = actor:GetPowerData (selected.powertype)
+		if data then
+			local spell = data.spells._ActorTable [spellid]
 			if (spell) then
 				local on_self = spell.targets [who_name]
 				if (on_self) then
@@ -840,10 +817,14 @@ end
 
 function atributo_energy:MontaTooltipAlvos (esta_barra, index)
 	local actor = info.instancia.showing (class_type, esta_barra.nome_inimigo)
-	local spells = info.GetTargetSpells (actor, self.nome)
+	local powerType = power_table[info.instancia.sub_atributo]
+	local selected = self:GetPowerData (powerType)
+	local source = actor and actor:GetPowerData (powerType)
+	if not source or not selected or selected.received <= 0 then return false end
+	local spells = info.GetTargetSpells (source, self.nome)
 	for _, spell in _ipairs (spells) do
 		local name, _, icon = info.GetSpellInfo (spell[1])
-		GameTooltip:AddDoubleLine (name .. ": ", _cstr ("%s (%.1f%%)", _detalhes:comma_value (spell[2]), info.Percent (spell[2], self.received)), 1, 1, 1, 1, 1, 1)
+		GameTooltip:AddDoubleLine (name .. ": ", _cstr ("%s (%.1f%%)", _detalhes:comma_value (spell[2]), info.Percent (spell[2], selected.received)), 1, 1, 1, 1, 1, 1)
 		GameTooltip:AddTexture (icon)
 	end
 	return #spells > 0
@@ -866,78 +847,79 @@ end
 			headerColor = _detalhes.tooltip.header_text_color
 		end
 
-	--> subtract total from a combat table
-		function atributo_energy:subtract_total (combat_table)
-			--print ("reduce total:", combat_table.totals [class_type] [self.powertype], self.total, self.powertype, self.nome)
-			if (self.powertype and combat_table.totals [class_type] [self.powertype]) then
-				combat_table.totals [class_type] [self.powertype] = combat_table.totals [class_type] [self.powertype] - self.total
-				if (self.grupo) then
-					combat_table.totals_grupo [class_type] [self.powertype] = combat_table.totals_grupo [class_type] [self.powertype] - self.total
-				end
-			end
+local function update_totals (combat, actor, data, sign)
+	local powerType = data.powertype
+	if not powerType or actor.owner or actor.ownerName then
+		return
+	end
+	local amount = sign * (data.total + (data.cloud_received or 0))
+	local totals = combat.totals[class_type]
+	totals[powerType] = (totals[powerType] or 0) + amount
+	if actor.grupo then
+		local groupTotals = combat.totals_grupo[class_type]
+		groupTotals[powerType] = (groupTotals[powerType] or 0) + amount
+	end
+end
 
+-- Group snapshots contain cumulative receipts, with no spell or source attribution.
+function atributo_energy:SetCloudReceived (combat, powerType, value)
+	local data = self:GetPowerData (powerType, true)
+	local delta = value - data.received
+	if delta <= 0 then return end
+	data.received = value
+	data.cloud_received = (data.cloud_received or 0) + delta
+	local totals, groupTotals = combat.totals[class_type], combat.totals_grupo[class_type]
+	totals[powerType] = (totals[powerType] or 0) + delta
+	if self.grupo then
+		groupTotals[powerType] = (groupTotals[powerType] or 0) + delta
+	end
+end
+
+function atributo_energy:subtract_total (combat)
+	update_totals (combat, self, self, -1)
+	if self.otherPowers then
+		for _, data in _pairs (self.otherPowers) do
+			update_totals (combat, self, data, -1)
 		end
+	end
+end
 
-		function atributo_energy:r_connect_shadow (actor, no_refresh, combat_object)
+local function merge_power (combat, shadow, actor, data)
+	if not data.powertype then return end
+	local destination = shadow:GetPowerData (data.powertype, true)
+	destination.total = destination.total + data.total
+	destination.received = destination.received + data.received
+	if data.cloud_received then
+		destination.cloud_received = (destination.cloud_received or 0) + data.cloud_received
+	end
+	update_totals (combat, actor, data, 1)
+	for name, amount in _pairs (data.targets) do
+		destination.targets[name] = (destination.targets[name] or 0) + amount
+	end
+	for spellid, spell in _pairs (data.spells._ActorTable) do
+		local destSpell = destination.spells:PegaHabilidade (spellid, true, "SPELL_ENERGIZE", false)
+		_detalhes.habilidade_e_energy.Merge (destSpell, spell)
+	end
+end
 
-			local host_combat = combat_object or _detalhes.tabela_overall
+function atributo_energy:r_connect_shadow (actor, no_refresh, combat_object)
+	local host_combat = combat_object or _detalhes.tabela_overall
+	local shadow = host_combat[class_type]:GetShadowOf (actor)
+	if not no_refresh then
+		_detalhes.refresh:r_atributo_energy (actor)
+	end
+	for _, petName in _ipairs (actor.pets) do
+		DetailsFramework.table.addunique (shadow.pets, petName)
+	end
 
-			--> criar uma shadow desse ator se ainda n�o tiver uma
-				local overall_energy = host_combat [3]
-				local shadow = overall_energy:GetShadowOf (actor)
-
-			--> restaura a meta e indexes ao ator
-				if (not no_refresh) then
-					_detalhes.refresh:r_atributo_energy (actor, shadow)
-				end
-
-			--> pets (add unique pet names)
-			for _, petName in _ipairs (actor.pets) do
-				DetailsFramework.table.addunique (shadow.pets, petName)
-			end
-
-			--> total das energias (captura de dados)
-				shadow.total = shadow.total + actor.total
-				shadow.received = shadow.received + actor.received
-
-				if (not actor.powertype) then
-					--print ("actor without powertype", actor.nome, actor.powertype)
-					actor.powertype = 1
-				end
-
-				shadow.powertype = actor.powertype
-
-			--> total no combate overall (captura de dados)
-				if (not actor.owner and not actor.ownerName) then
-					host_combat.totals[3] [actor.powertype] = host_combat.totals[3] [actor.powertype] + actor.total
-
-					if (actor.grupo) then
-						host_combat.totals_grupo[3][actor.powertype] = host_combat.totals_grupo[3][actor.powertype] + actor.total
-					end
-				end
-
-			--> targets
-				for target_name, amount in _pairs (actor.targets) do
-					shadow.targets [target_name] = (shadow.targets [target_name] or 0) + amount
-				end
-
-			--> spells
-				for spellid, habilidade in _pairs (actor.spells._ActorTable) do
-
-					local habilidade_shadow = shadow.spells:PegaHabilidade (spellid, true, "SPELL_ENERGY", false)
-
-					habilidade_shadow.total = habilidade_shadow.total + habilidade.total
-					habilidade_shadow.counter = habilidade_shadow.counter + habilidade.counter
-
-					--> spell targets
-					for target_name, amount in _pairs (habilidade.targets) do
-						habilidade_shadow.targets [target_name] = (habilidade_shadow.targets [target_name] or 0) + amount
-					end
-
-				end
-
-			return shadow
+	merge_power (host_combat, shadow, actor, actor)
+	if actor.otherPowers then
+		for _, data in _pairs (actor.otherPowers) do
+			merge_power (host_combat, shadow, actor, data)
 		end
+	end
+	return shadow
+end
 
 function atributo_energy:ColetarLixo (lastevent)
 	return _detalhes:ColetarLixo (class_type, lastevent)
@@ -947,10 +929,11 @@ function _detalhes.refresh:r_atributo_energy (este_jogador, shadow)
 	_setmetatable (este_jogador, _detalhes.atributo_energy)
 	este_jogador.__index = _detalhes.atributo_energy
 
-	_detalhes.refresh:r_container_habilidades (este_jogador.spells, shadow and shadow.spells)
-
-	if (shadow and not shadow.powertype) then
-		shadow.powertype = este_jogador.powertype
+	_detalhes.refresh:r_container_habilidades (este_jogador.spells)
+	if este_jogador.otherPowers then
+		for _, data in _pairs (este_jogador.otherPowers) do
+			_detalhes.refresh:r_container_habilidades (data.spells)
+		end
 	end
 end
 
@@ -960,6 +943,12 @@ function _detalhes.clear:c_atributo_energy (este_jogador)
 	este_jogador.links = nil
 	este_jogador.minha_barra = nil
 
+	este_jogador.report_value = nil
 	_detalhes.clear:c_container_habilidades (este_jogador.spells)
+	if este_jogador.otherPowers then
+		for _, data in _pairs (este_jogador.otherPowers) do
+			_detalhes.clear:c_container_habilidades (data.spells)
+		end
+	end
 end
 

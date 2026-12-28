@@ -910,7 +910,8 @@ local function CreatePluginFrames()
 
 		local where = pixel_per_sec * time_used
 
-		block:ClearAndSetPoint("left", row, "left", where + CONST_PLAYERFIELD_SIZE, 0)
+		block:ClearAllPoints()
+		block:SetPoint("left", row, "left", where + CONST_PLAYERFIELD_SIZE, 0)
 
 		if(effect_time < 5) then
 			effect_time = 5
@@ -1003,7 +1004,8 @@ local function CreatePluginFrames()
 		end
 
 		local where = pixel_per_sec * death.time
-		pin:ClearAndSetPoint("left", row, "left", where + CONST_PLAYERFIELD_SIZE, 0)
+		pin:ClearAllPoints()
+		pin:SetPoint("left", row, "left", where + CONST_PLAYERFIELD_SIZE, 0)
 		pin.time = death.time
 
 		for event = 1, #death.events do
@@ -1459,14 +1461,14 @@ end
 
 function TimeLine:OnEvent(_, event, ...)
 	if event == "COMBAT_LOG_EVENT_UNFILTERED" and _is_in_combat then
-		local time, token, sourceGUID, sourceName, sourceFlag, targetGUID, targetName, targetFlag, spellID, spellName, spellType, amount, overKill, school, resisted, blocked, absorbed, isCritical = ...
+		local time, token, hideCaster, sourceGUID, sourceName, sourceFlag, sourceRaidFlags, targetGUID, targetName, targetFlag, destRaidFlags, spellID, spellName, spellType, auraType, amount = ...
 
 		if token == "SPELL_AURA_APPLIED" or token == "SPELL_AURA_REFRESH" then
-			TimeLine:AuraOn(time, token, sourceGUID, sourceName, sourceFlag, targetGUID, targetName, targetFlag, spellID, spellName, spellType, amount, overKill, school, resisted, blocked, absorbed, isCritical)
+			TimeLine:AuraOn(time, token, sourceGUID, sourceName, sourceFlag, targetGUID, targetName, targetFlag, spellID, spellName, spellType, auraType, amount)
 		elseif token == "SPELL_AURA_REMOVED" then
-			TimeLine:AuraOff(time, token, sourceGUID, sourceName, sourceFlag, targetGUID, targetName, targetFlag, spellID, spellName, spellType, amount, overKill, school, resisted, blocked, absorbed, isCritical)
+			TimeLine:AuraOff(time, token, sourceGUID, sourceName, sourceFlag, targetGUID, targetName, targetFlag, spellID, spellName, spellType, auraType, amount)
 		elseif token == "SPELL_CAST_SUCCESS" then
-			TimeLine:EnemySpellCast(time, token, sourceGUID, sourceName, sourceFlag, targetGUID, targetName, targetFlag, spellID, spellName, spellType, amount, overKill, school, resisted, blocked, absorbed, isCritical)
+			TimeLine:EnemySpellCast(time, token, sourceGUID, sourceName, sourceFlag, targetGUID, targetName, targetFlag, spellID, spellName, spellType)
 		end
 	elseif event == "ADDON_LOADED" then
 		local AddonName = ...

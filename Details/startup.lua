@@ -52,8 +52,8 @@ function _G._detalhes:Start()
 			self.row_singleclick_overwrite [1] = {true, true, true, true, self.atributo_damage.ReportSingleFragsLine, self.atributo_damage.ReportEnemyDamageTaken, self.atributo_damage.ReportSingleVoidZoneLine, self.atributo_damage.ReportSingleDTBSLine}
 		--healing, hps, overheal, healing taken
 			self.row_singleclick_overwrite [2] = {true, true, true, true, false, self.atributo_heal.ReportSingleDamagePreventedLine}
-		--mana, rage, energy, runepower
-			self.row_singleclick_overwrite [3] = {true, true, true, true}
+		--mana, rage, energy, runepower, focus, chi
+			self.row_singleclick_overwrite [3] = {true, true, true, true, true, true}
 		--cc breaks, ress, interrupts, dispells, deaths
 			self.row_singleclick_overwrite [4] = {true, true, true, true, self.atributo_misc.ReportSingleDeadLine, self.atributo_misc.ReportSingleCooldownLine, self.atributo_misc.ReportSingleBuffUptimeLine, self.atributo_misc.ReportSingleDebuffUptimeLine}
 
@@ -79,7 +79,7 @@ function _G._detalhes:Start()
 			self:InitializeRaidHistoryWindow()
 			self:InitializeOptionsWindow()
 
-			C_Timer:After (2, function()
+			C_Timer.After (2, function()
 				self:InitializeAuraCreationWindow()
 			end)
 
@@ -231,14 +231,13 @@ function _G._detalhes:Start()
 				"PLAYER_REGEN_DISABLED",
 				"PLAYER_REGEN_ENABLED",
 				"UNIT_PET",
-				"PARTY_MEMBERS_CHANGED",
-				"RAID_ROSTER_UPDATE",
+				"GROUP_ROSTER_UPDATE",
 				"ZONE_CHANGED_NEW_AREA",
 				"PLAYER_ENTERING_WORLD",
 				"ENCOUNTER_START",
 				"ENCOUNTER_END",
 				"CHAT_MSG_MONSTER_YELL",
-				"CHAT_MSG_BG_SYSTEM_NEUTRAL",
+				"START_TIMER",
 				"UNIT_NAME_UPDATE",
 				"PLAYER_ROLES_ASSIGNED",
 				"ACTIVE_TALENT_GROUP_CHANGED",
@@ -370,7 +369,7 @@ function _G._detalhes:Start()
 
 	--> open welcome
 	if (self.is_first_run) then
-		C_Timer:After (1, function() --wait details full load the rest of the systems before executing the welcome window
+		C_Timer.After (1, function() --wait details full load the rest of the systems before executing the welcome window
 			_detalhes:OpenWelcomeWindow()
 		end)
 	end
@@ -399,7 +398,7 @@ function _G._detalhes:Start()
 	end
 
 	--> get the player spec
-	C_Timer:After (2, _detalhes.parser_functions.ACTIVE_TALENT_GROUP_CHANGED)
+	C_Timer.After (2, _detalhes.parser_functions.ACTIVE_TALENT_GROUP_CHANGED)
 
 	_detalhes.chat_embed:CheckChatEmbed (true)
 
@@ -448,7 +447,7 @@ function _G._detalhes:Start()
 			if (event == "ACTIVE_TALENT_GROUP_CHANGED") then
 				--> create a trigger for the event, many times it is triggered more than once
 				--> so if the event is triggered a second time, it will be ignored
-				local newTimer = C_Timer:NewTicker (1, function()
+				local newTimer = C_Timer.NewTicker (1, function()
 					_detalhes:DispatchAutoRunCode ("on_specchanged")
 
 					--> clear and invalidate the timer
@@ -464,7 +463,7 @@ function _G._detalhes:Start()
 		auto_run_code_dispatch:SetScript ("OnEvent", auto_run_code_dispatch.OnEventFunc)
 
 		--> dispatch scripts at startup
-		C_Timer:After (2, function()
+		C_Timer.After (2, function()
 			_detalhes:DispatchAutoRunCode ("on_init")
 			_detalhes:DispatchAutoRunCode ("on_specchanged")
 			_detalhes:DispatchAutoRunCode ("on_zonechanged")

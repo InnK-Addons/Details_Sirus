@@ -458,10 +458,11 @@
 		--> scripts
 			f:SetScript ("OnShow", function()
 				--check if the window isn't out of screen
-				C_Timer:After (1, function()
+				C_Timer.After (1, function()
 					local right = f:GetRight()
 					if (right and right > GetScreenWidth() + 500) then
-						f:ClearAndSetPoint ("CENTER", UIParent, "CENTER", 0, 0)
+						f:ClearAllPoints()
+						f:SetPoint ("CENTER", UIParent, "CENTER", 0, 0)
 						LibWindow.SavePosition (f)
 						_detalhes:Msg ("detected options panel out of screen, position has reset")
 					end
@@ -518,7 +519,7 @@
 
 			--> re set the point of the frame within the main plugin window
 			f.RefreshFrame (pluginObject.__var_Frame)
-			C_Timer:After (0.016, function ()
+			C_Timer.After (0.016, function ()
 				f.RefreshFrame (pluginObject.__var_Frame)
 			end)
 
@@ -585,7 +586,8 @@
 			frame:SetScript ("OnMouseUp", nil)
 			--frame:SetScript ("OnHide", on_hide)
 			frame:HookScript ("OnHide", on_hide)
-			frame:ClearAndSetPoint ("TOPLEFT", f, "TOPLEFT", 0, 0)
+			frame:ClearAllPoints()
+			frame:SetPoint ("TOPLEFT", f, "TOPLEFT", 0, 0)
 			frame:Show()
 		end
 
@@ -619,7 +621,8 @@
 			--> reset the buttons points
 			local addingTools = false
 			for index, button in ipairs (f.MenuButtons) do
-				button:ClearAndSetPoint ("CENTER", menuBackground, "CENTER", 0, 0)
+				button:ClearAllPoints()
+				button:SetPoint ("CENTER", menuBackground, "CENTER", 0, 0)
 
 				if (button.IsUtility) then
 					--> add -20 to add a gap between plugins and utilities

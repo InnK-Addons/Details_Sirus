@@ -9,6 +9,40 @@ do
 	end
 
 	_detalhes.SpecSpellList = { --~spec
+		-- Brewmaster Monk
+		[121253] = 268, -- Keg Smash
+		[115181] = 268, -- Breath of Fire
+		[123725] = 268, -- Breath of Fire (periodic)
+		[115295] = 268, -- Guard
+		[115308] = 268, -- Elusive Brew
+		[119582] = 268, -- Purifying Brew
+		[115213] = 268, -- Avert Harm
+		[115315] = 268, -- Summon Black Ox Statue
+
+		-- Mistweaver Monk
+		[115175] = 270, -- Soothing Mist
+		[115151] = 270, -- Renewing Mist
+		[119611] = 270, -- Renewing Mist (periodic)
+		[124682] = 270, -- Enveloping Mist
+		[132120] = 270, -- Enveloping Mist (periodic)
+		[115294] = 270, -- Mana Tea
+		[116670] = 270, -- Uplift
+		[116849] = 270, -- Life Cocoon
+		[115310] = 270, -- Revival
+		[115313] = 270, -- Summon Jade Serpent Statue
+		[116680] = 270, -- Thunder Focus Tea
+		[116694] = 270, -- Surging Mist
+
+		-- Windwalker Monk
+		[107428] = 269, -- Rising Sun Kick
+		[113656] = 269, -- Fists of Fury
+		[117418] = 269, -- Fists of Fury (damage)
+		[101545] = 269, -- Flying Serpent Kick
+		[115288] = 269, -- Energizing Brew
+		[116740] = 269, -- Tigereye Brew
+		[122470] = 269, -- Touch of Karma
+		[137639] = 269, -- Storm, Earth, and Fire
+
 		-- Unholy Death Knight:
 		[49206] = 252, -- Summon Gargoyle
 		-- [51099] = 252, -- Dark Transformation, Rank 1
@@ -269,6 +303,10 @@ do
 	}
 
 	_detalhes.SpecIDToClass = {
+		[268] = "MONK", -- Brewmaster
+		[270] = "MONK", -- Mistweaver
+		[269] = "MONK", -- Windwalker
+
 		[252] = "DEATHKNIGHT", -- Unholy Death Knight
 		[251] = "DEATHKNIGHT", -- Frost Death Knight
 		[250] = "DEATHKNIGHT", -- Blood Death Knight
@@ -312,6 +350,45 @@ do
 	}
 
 	_detalhes.ClassSpellList = {
+		[100780] = "MONK", -- Jab
+		[108557] = "MONK", -- Jab (weapon variant)
+		[115687] = "MONK", -- Jab (weapon variant)
+		[115693] = "MONK", -- Jab (weapon variant)
+		[115695] = "MONK", -- Jab (weapon variant)
+		[115698] = "MONK", -- Jab (weapon variant)
+		[100784] = "MONK", -- Blackout Kick
+		[100787] = "MONK", -- Tiger Palm
+		[101546] = "MONK", -- Spinning Crane Kick
+		[101643] = "MONK", -- Transcendence
+		[109132] = "MONK", -- Roll
+		[115008] = "MONK", -- Chi Torpedo
+		[115072] = "MONK", -- Expel Harm
+		[115078] = "MONK", -- Paralysis
+		[115080] = "MONK", -- Touch of Death
+		[115098] = "MONK", -- Chi Wave
+		[115176] = "MONK", -- Zen Meditation
+		[115203] = "MONK", -- Fortifying Brew
+		[115399] = "MONK", -- Chi Brew
+		[115450] = "MONK", -- Detox
+		[115460] = "MONK", -- Healing Sphere
+		[115546] = "MONK", -- Provoke
+		[115921] = "MONK", -- Legacy of the Emperor
+		[116095] = "MONK", -- Disable
+		[116705] = "MONK", -- Spear Hand Strike
+		[116841] = "MONK", -- Tiger's Lust
+		[116844] = "MONK", -- Ring of Peace
+		[116847] = "MONK", -- Rushing Jade Wind
+		[117368] = "MONK", -- Grapple Weapon
+		[117952] = "MONK", -- Crackling Jade Lightning
+		[119381] = "MONK", -- Leg Sweep
+		[119392] = "MONK", -- Charging Ox Wave
+		[119996] = "MONK", -- Transcendence: Transfer
+		[122278] = "MONK", -- Dampen Harm
+		[122783] = "MONK", -- Diffuse Magic
+		[123904] = "MONK", -- Invoke Xuen, the White Tiger
+		[123986] = "MONK", -- Chi Burst
+		[124081] = "MONK", -- Zen Sphere
+
 		--t5 absorb
 		-- t5 pal
 		[307921] = "PALADIN", --pal absorb t5
@@ -806,7 +883,19 @@ do
 		[44949]	= "WARRIOR", -- Whirlwind
 	}
 
+	for spellID, specID in pairs(_detalhes.SpecSpellList) do
+		if _detalhes.SpecIDToClass[specID] == "MONK" then
+			_detalhes.ClassSpellList[spellID] = "MONK"
+		end
+	end
+
 	_detalhes.CrowdControlSpells = {
+		[115078] = true, -- Paralysis
+		[116709] = true, -- Spear Hand Strike (silence)
+		[119381] = true, -- Leg Sweep
+		[119392] = true, -- Charging Ox Wave
+		[120086] = true, -- Fists of Fury
+
 		--Racials
 		[28730]	= true, -- Arcane Torrent(be)
 		[47779]	= true, -- Arcane Torrent(be)
@@ -986,6 +1075,14 @@ do
 
 	--> spellid = {cooldown, duration}
 	_detalhes.DefensiveCooldownSpells = {
+		-- Monk
+		[115203] = {180, 20}, -- Fortifying Brew
+		[115295] = {30, 30}, -- Guard
+		[116849] = {150, 12}, -- Life Cocoon
+		[122278] = {120, 45}, -- Dampen Harm
+		[122783] = {90, 6}, -- Diffuse Magic
+		["MONK"] = {115203, 115295, 116849, 122278, 122783},
+
 		-- Death Knigh
 		[55233] = {60, 10}, -- Vampiric Blood
 		[49222] = {60, 300}, -- Bone Shield
@@ -1101,7 +1198,7 @@ do
 
 	function _detalhes:GetCooldownList(class)
 		if (not class) then
-			_, class = UnitClass("player")
+			class = select(2, UnitClass("player"))
 		end
 		return _detalhes.DefensiveCooldownSpells[class]
 	end

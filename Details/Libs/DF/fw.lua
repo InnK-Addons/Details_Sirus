@@ -43,6 +43,10 @@ function DF.IsClassicWow()
 end
 
 function DF.UnitGroupRolesAssigned(unitId)
+	local assigned = UnitGroupRolesAssigned(unitId)
+	if assigned and assigned ~= "NONE" then
+		return assigned
+	end
 	local role = LibGroupTalents:GetUnitRole(unitId)
 	if role then
 		if role == "melee" or role == "caster" then
@@ -60,8 +64,6 @@ function DF.UnitGroupRolesAssigned(unitId)
 	end
 end
 
---return the specialization of the player it self
-
 local specIDs = {
 	["MAGE"] = {62, 63, 64},
 	["PRIEST"] = {256, 257, 258},
@@ -73,45 +75,62 @@ local specIDs = {
 	["DRUID"] = {102, 103, 104, 105},
 	["HUNTER"] = {253, 254, 255},
 	["SHAMAN"] = {262, 263, 264},
+	["MONK"] = {268, 270, 269},
 }
 
 local function GetFeralSubSpec(unit)
-	--57881 = Natural Reactions - Increase bear dodge and regen rage on dodge.
-	--other options:
-	--57877 = Protector of the Pack - Increase attack power by 6% and reduced damage taken by 12% in bear form.
-	--16858 = Feral Aggression (0 points in bear) - Increased attack power reduction of demo roar and increase ferocious bite damage.
-	--16931 = Thick Hide - Increase armor from cloth and leather items. 
+	-- Reborn uses one feral talent tree for both druid specs.
 	local points = LibGroupTalents:UnitHasTalent(unit, GetSpellInfo(57881), LibGroupTalents:GetActiveTalentGroup(unit))
-	if points and points > 0 then
-		return 3 -- we are a guardian druid
-	else
-		return 2
+	if (points and points > 0) or LibGroupTalents:GetUnitRole(unit) == "tank" then
+		return 3
 	end
+	return 2
 end
 
 function DF.GetSpecialization(unit)
-	if not unit then unit = "player" end
-	local talantGroup = LibGroupTalents:GetActiveTalentGroup(unit)
-	local maxPoints, specIdx = 0, 0
+	unit = unit or "player"
+	local _, class = UnitClass(unit)
+	local ids = specIDs[class]
+	if not ids then
+		return
+	end
 
-	for i = 1, MAX_TALENT_TABS do
-		local name, icon, pointsSpent = LibGroupTalents:GetTalentTabInfo(unit, i, talantGroup)
-		if pointsSpent ~= nil then
-			if maxPoints < pointsSpent then
-				maxPoints = pointsSpent
-				if select(2, UnitClass(unit)) == "DRUID" and i >= 2 then
-					if i == 3 then
-						specIdx = 4
-					elseif i == 2 then
-						specIdx = GetFeralSubSpec(unit)
-					end
-				else
-					specIdx = i
-				end
+	local tab
+	if UnitIsUnit(unit, "player") then
+		if not C_Talent.IsSpecInfoLoaded() then
+			return
+		end
+		tab = C_Talent.GetCurrentSpecTabIndex()
+		if not tab or tab <= 0 then
+			return
+		end
+		local specID = select(6, GetTalentTabInfo(tab))
+		for index, id in ipairs(ids) do
+			if id == specID then
+				return id == 103 and GetFeralSubSpec(unit) or index
 			end
 		end
+	else
+		local _, first, second, third = LibGroupTalents:GetUnitTalentSpec(unit)
+		if not first or first + second + third == 0 then
+			return
+		end
+		tab = 1
+		if second > first and second >= third then
+			tab = 2
+		elseif third > first and third > second then
+			tab = 3
+		end
 	end
-	return specIdx
+
+	if class == "DRUID" then
+		if tab == 2 then
+			return GetFeralSubSpec(unit)
+		elseif tab == 3 then
+			return 4
+		end
+	end
+	return tab
 end
 
 function DF.GetSpecializationID(class, index)
@@ -126,13 +145,14 @@ function DF.GetSpecializationInfoByID (...)
 end
 function DF.GetSpecializationInfo(index)
 	local _, class = UnitClass("player")
-	return specIDs[class] and specIDs[class][index] or 0
+	return DF.GetSpecializationID(class, index)
 end
-function DF.GetSpecializationRole (...)
-	if (GetSpecializationRole) then
-		return GetSpecializationRole (...)
+function DF.GetSpecializationRole(index)
+	local specID = DF.GetSpecializationInfo(index)
+	if specID then
+		local _, _, _, _, _, role = DF.GetSpecializationInfoByID(specID)
+		return role
 	end
-	return nil
 end
 
 --build dummy encounter journal functions if they doesn't exists
@@ -517,13 +537,11 @@ function DF:GroupIterator (func, ...)
 			DF:QuickDispatch (func, "raid" .. i, ...)
 		end
 
-	elseif (IsInGroup()) then
-		for i = 1, GetNumPartyMembers() do
-			DF:QuickDispatch (func, "party" .. i, ...)
-		end
-
 	else
 		DF:QuickDispatch (func, "player", ...)
+		for i = 1, GetNumSubgroupMembers() do
+			DF:QuickDispatch (func, "party" .. i, ...)
+		end
 	end
 end
 
@@ -652,11 +670,11 @@ function DF:Msg (msg)
 end
 
 function DF:GetNpcIdFromGuid (guid)
-	local NpcId = _tonumber(_sub(guid, 8, 12), 16)
-	if NpcId then
-		return NpcId
+	local npcID = C_GUID.GetObjectID(guid)
+	if not npcID and C_GUID.IsPet(guid) then
+		npcID = _tonumber(_sub(guid, -13, -9), 16)
 	end
-	return 0
+	return npcID or 0
 end
 
 function DF.SortOrder1 (t1, t2)
@@ -1117,7 +1135,7 @@ end
 		height = height*-1
 
 		for index, widget_table in ipairs(menu) do
-
+			local widget_created
 			if (not widget_table.novolatile) then
 
 				--step a line
@@ -1422,7 +1440,7 @@ end
 
 				end --end loop
 
-				if (widget_table.nocombat) then
+				if (widget_created and widget_table.nocombat) then
 					tinsert (disable_on_combat, widget_created)
 				end
 
@@ -1435,11 +1453,10 @@ end
 				if (widget_table.type == "breakline" or cur_y < height) then
 					cur_y = y_offset
 					cur_x = cur_x + max_x + 30
-					line_widgets_created = 0
 					max_x = 0
 				end
 
-				widget_created:Show()
+				if (widget_created) then widget_created:Show() end
 			end
 		end
 
@@ -3261,23 +3278,8 @@ function DF:GetCurrentSpec()
 	end
 end
 
-local specs_per_class = {
-	-- ["DEMONHUNTER"] = {577, 581},
-	["DEATHKNIGHT"] = {250, 251, 252},
-	["WARRIOR"] = {71, 72, 73},
-	["MAGE"] = {62, 63, 64},
-	["ROGUE"] = {259, 260, 261},
-	["DRUID"] = {102, 103, 104, 105},
-	["HUNTER"] = {253, 254, 255},
-	["SHAMAN"] = {262, 263, 254},
-	["PRIEST"] = {256, 257, 258},
-	["WARLOCK"] = {265, 266, 267},
-	["PALADIN"] = {65, 66, 70},
-	-- ["MONK"] = {268, 269, 270},
-}
-
 function DF:GetClassSpecIDs (class)
-	return specs_per_class [class]
+	return specIDs[class]
 end
 
 local dispatch_error = function (context, errortext)
@@ -3359,10 +3361,9 @@ DF.ClassFileNameToIndex = {
 	["PRIEST"] = 5,
 	["HUNTER"] = 3,
 	["WARLOCK"] = 9,
-	-- ["DEMONHUNTER"] = 12,
 	["SHAMAN"] = 7,
-	["DRUID"] = 10,
-	-- ["MONK"] = 10,
+	["DRUID"] = 11,
+	["MONK"] = 10,
 	["PALADIN"] = 2,
 }
 DF.ClassCache = {}
@@ -3374,131 +3375,68 @@ function DF:GetClassList()
 	end
 
 	for className, classIndex in pairs (DF.ClassFileNameToIndex) do
-		local classTable = C_CreatureInfo.GetClassInfo (classIndex)
-		local t = {
+		DF.ClassCache[classIndex] = {
 			ID = classIndex,
-			Name = className,
+			Name = GetClassInfo(classIndex) or className,
 			Texture = [[Interface\GLUES\CHARACTERCREATE\UI-CharacterCreate-Classes]],
 			TexCoord = CLASS_ICON_TCOORDS [className],
 			FileString = className,
 		}
-		tinsert (DF.ClassCache, classIndex, t)
 	end
 
 	return DF.ClassCache
 
 end
 
---hardcoded race list
-DF.RaceList = {
-	[1] = "Human",
-	[2] = "Orc",
-	[3] = "Dwarf",
-	[4] = "NightElf",
-	[5] = "Scourge",
-	[6] = "Tauren",
-	[7] = "Gnome",
-	[8] = "Troll",
-	[9] = "Goblin",
-	[10] = "BloodElf",
-	[11] = "Draenei",
-	[22] = "Worgen",
-	[24] = "Pandaren",
-}
-
-DF.AlliedRaceList = {
-	[27] = "Nightborne",
-	[29] = "HighmountainTauren",
-	[31] = "VoidElf",
-	[33] = "LightforgedDraenei",
-	[35] = "ZandalariTroll",
-	[36] = "KulTiran",
-	[38] = "DarkIronDwarf",
-	[40] = "Vulpera",
-	[41] = "MagharOrc",
-}
-
---> store and return a list of character races, always return the non-localized value
+DF.RaceList = {}
 DF.RaceCache = {}
-function DF:GetCharacterRaceList (fullList)
-	if (next (DF.RaceCache)) then
-		return DF.RaceCache
-	end
-
-	for i = 1, 100 do
-		local raceInfo = C_CreatureInfo.GetRaceInfo (i)
-		if (raceInfo and DF.RaceList [raceInfo.raceID]) then
-			tinsert (DF.RaceCache, {Name = raceInfo.raceName, FileString = raceInfo.clientFileString})
+function DF:GetCharacterRaceList()
+	if not next(DF.RaceCache) then
+		-- Creature-only races follow playable races. Faction variants share a file.
+		local seen = {}
+		for raceID = 1, E_CHARACTER_RACES_DBC.RACE_HUMAN_CREATURE - 1 do
+			local id, file, name = C_CreatureInfo.GetRaceInfoEx(raceID)
+			if id == raceID and file then
+				DF.RaceList[raceID] = file
+				if not seen[file] then
+					tinsert(DF.RaceCache, {Name = name or file, FileString = file})
+					seen[file] = true
+				end
+			end
 		end
-
-		local alliedRaceInfo = C_AlliedRaces.GetRaceInfoByID (i)
-		if (alliedRaceInfo and DF.AlliedRaceList [alliedRaceInfo.raceID]) then
-			tinsert (DF.RaceCache, {Name = alliedRaceInfo.name, FileString = alliedRaceInfo.raceFileString})
-		end
+		table.sort(DF.RaceCache, function(a, b) return a.Name < b.Name end)
 	end
-
 	return DF.RaceCache
 end
 
 --get a list of talents for the current spec the player is using
 --if onlySelected return an index table with only the talents the character has selected
---if onlySelectedHash return a hash table with [spelID] = true
+-- Reborn talent links contain the talent ID, regardless of the current rank.
 function DF:GetCharacterTalents (onlySelected, onlySelectedHash)
 	local talentList = {}
-
-	for i = 1, 7 do
-		for o = 1, 3 do
-			local talentID, name, texture, selected, available = GetTalentInfo (i, o, 1)
-			if (onlySelectedHash) then
-				if (selected) then
-					talentList [talentID] = true
-					break
-				end
-			elseif (onlySelected) then
-				if (selected) then
-					tinsert (talentList, {Name = name, ID = talentID, Texture = texture, IsSelected = selected})
-					break
-				end
-			else
-				tinsert (talentList, {Name = name, ID = talentID, Texture = texture, IsSelected = selected})
-			end
-		end
-	end
-
-	return talentList
-end
-
-function DF:GetCharacterPvPTalents (onlySelected, onlySelectedHash)
-	if (onlySelected or onlySelectedHash) then
-		local talentsSelected = C_SpecializationInfo.GetAllSelectedPvpTalentIDs()
-		local talentList = {}
-		for _, talentID in ipairs (talentsSelected) do
-			local _, talentName, texture = GetPvpTalentInfoByID (talentID)
-			if (onlySelectedHash) then
-				talentList [talentID] = true
-			else
-				tinsert (talentList, {Name = talentName, ID = talentID, Texture = texture, IsSelected = true})
-			end
-		end
-		return talentList
-
-	else
-		local alreadyAdded = {}
-		local talentList = {}
-		for i = 1, 4 do --4 slots - get talents available in each one
-			local slotInfo = C_SpecializationInfo.GetPvpTalentSlotInfo (i)
-			if (slotInfo) then
-				for _, talentID in ipairs (slotInfo.availableTalentIDs) do
-					if (not alreadyAdded [talentID]) then
-						local _, talentName, texture, selected = GetPvpTalentInfoByID (talentID)
-						tinsert (talentList, {Name = talentName, ID = talentID, Texture = texture, IsSelected = selected})
-						alreadyAdded [talentID] = true
+	for tab = 1, GetNumTalentTabs() do
+		for index = 1, GetNumTalents(tab) do
+			local name, texture, _, _, rank = GetTalentInfo(tab, index)
+			local selected = (rank or 0) > 0
+			if selected or not (onlySelected or onlySelectedHash) then
+				local link = GetTalentLink(tab, index)
+				local talentID = link and tonumber(link:match("talent:(%d+)"))
+				if talentID then
+					if onlySelectedHash then
+						talentList[talentID] = true
+					else
+						tinsert(talentList, {Name = name, ID = talentID, Texture = texture, IsSelected = selected})
 					end
 				end
 			end
 		end
-		return talentList
 	end
+	return talentList
+end
+
+function DF:GetCharacterPvPTalents()
+	-- Reborn has no separate PvP talent slots.
+	return {}
 end
 
 DF.GroupTypes = {
@@ -3534,7 +3472,7 @@ DF.CLEncounterID = {
 }
 
 function DF:GetPlayerRole()
-	local assignedRole = UnitGroupRolesAssigned ("player")
+	local assignedRole = DF.UnitGroupRolesAssigned("player")
 	if (assignedRole == "NONE") then
 		local spec = DF.GetSpecialization()
 		return spec and DF.GetSpecializationRole (spec) or "NONE"
@@ -3546,131 +3484,15 @@ function DF:GetCLEncounterIDs()
 	return DF.CLEncounterID
 end
 
-DF.ClassSpecs = {
-	-- ["DEMONHUNTER"] = {
-	-- 	[577] = true,
-	-- 	[581] = true,
-	-- },
-	["DEATHKNIGHT"] = {
-		[250] = true,
-		[251] = true,
-		[252] = true,
-	},
-	["WARRIOR"] = {
-		[71] = true,
-		[72] = true,
-		[73] = true,
-	},
-	["MAGE"] = {
-		[62] = true,
-		[63] = true,
-		[64] = true,
-	},
-	["ROGUE"] = {
-		[259] = true,
-		[260] = true,
-		[261] = true,
-	},
-	["DRUID"] = {
-		[102] = true,
-		[103] = true,
-		[104] = true,
-		[105] = true,
-	},
-	["HUNTER"] = {
-		[253] = true,
-		[254] = true,
-		[255] = true,
-	},
-	["SHAMAN"] = {
-		[262] = true,
-		[263] = true,
-		[264] = true,
-	},
-	["PRIEST"] = {
-		[256] = true,
-		[257] = true,
-		[258] = true,
-	},
-	["WARLOCK"] = {
-		[265] = true,
-		[266] = true,
-		[267] = true,
-	},
-	["PALADIN"] = {
-		[65] = true,
-		[66] = true,
-		[70] = true,
-	},
-	-- ["MONK"] = {
-	-- 	[268] = true,
-	-- 	[269] = true,
-	-- 	[270] = true,
-	-- },
-}
-
-DF.SpecListByClass = {
-	-- ["DEMONHUNTER"] = {
-	-- 	577,
-	-- 	581,
-	-- },
-	["DEATHKNIGHT"] = {
-		250,
-		251,
-		252,
-	},
-	["WARRIOR"] = {
-		71,
-		72,
-		73,
-	},
-	["MAGE"] = {
-		62,
-		63,
-		64,
-	},
-	["ROGUE"] = {
-		259,
-		260,
-		261,
-	},
-	["DRUID"] = {
-		102,
-		103,
-		104,
-		105,
-	},
-	["HUNTER"] = {
-		253,
-		254,
-		255,
-	},
-	["SHAMAN"] = {
-		262,
-		263,
-		264,
-	},
-	["PRIEST"] = {
-		256,
-		257,
-		258,
-	},
-	["WARLOCK"] = {
-		265,
-		266,
-		267,
-	},
-	["PALADIN"] = {
-		65,
-		66,
-		70,
-	},
-	-- ["MONK"] = {
-	-- 	268,
-	-- 	269,
-	-- 	270,
-	-- },
-}
+DF.SpecListByClass = specIDs
+DF.ClassSpecs = {}
+for class, ids in pairs(specIDs) do
+	local classSpecs = {}
+	for _, id in ipairs(ids) do
+		classSpecs[id] = true
+	end
+	DF.ClassSpecs[class] = classSpecs
+end
 
 --given a class and a  specId, return if the specId is a spec from the class passed
 function DF:IsSpecFromClass(class, specId)
@@ -3689,12 +3511,12 @@ end
 
 --return a list with specIds as keys and spellId as value
 function DF:GetSpellsForRangeCheck()
-	return SpellRangeCheckListBySpec
+	return DF.SpellRangeCheckListBySpec
 end
 
 --return a list with specIds as keys and spellId as value
 function DF:GetRangeCheckSpellForSpec(specId)
-	return SpellRangeCheckListBySpec[specId]
+	return DF.SpellRangeCheckListBySpec[specId]
 end
 
 DF.BattlegroundSizes = {
@@ -3722,7 +3544,7 @@ deltaTimeFrame:SetScript ("OnUpdate", function (self, deltaTime)
 	self.deltaTime = deltaTime
 end)
 
-function GetWorldDeltaSeconds()
+function DF.GetWorldDeltaSeconds()
 	return deltaTimeFrame.deltaTime
 end
 

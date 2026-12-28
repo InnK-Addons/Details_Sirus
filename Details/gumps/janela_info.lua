@@ -1106,7 +1106,8 @@ local default_skin = function()
 
 	window.close_button:GetNormalTexture():SetDesaturated (false)
 
-	window.title_string:ClearAndSetPoint ("CENTER", window, "CENTER")
+	window.title_string:ClearAllPoints()
+	window.title_string:SetPoint ("CENTER", window, "CENTER")
 	window.title_string:SetPoint ("TOP", window, "TOP", 0, -18)
 	window.title_string:SetParent (window)
 	window.title_string:SetTextColor (.890, .729, .015, 1)
@@ -1202,18 +1203,42 @@ local default_skin = function()
 	window.container_barras.cima:SetNormalTexture ("Interface\\BUTTONS\\UI-ScrollBar-ScrollUpButton-Up")
 	window.container_barras.cima:SetPushedTexture ("Interface\\BUTTONS\\UI-ScrollBar-ScrollUpButton-Down")
 	window.container_barras.cima:SetDisabledTexture ("Interface\\BUTTONS\\UI-ScrollBar-ScrollUpButton-Disabled")
-	window.container_barras.cima:GetNormalTexture():ClearAndSetPoint ("CENTER", window.container_barras.cima, "CENTER", 0, 0)
-	window.container_barras.cima:GetPushedTexture():ClearAndSetPoint ("CENTER", window.container_barras.cima, "CENTER", 0, 0)
-	window.container_barras.cima:GetDisabledTexture():ClearAndSetPoint ("CENTER", window.container_barras.cima, "CENTER", 0, 0)
+	do
+		local texture = window.container_barras.cima:GetNormalTexture()
+		texture:ClearAllPoints()
+		texture:SetPoint ("CENTER", window.container_barras.cima, "CENTER", 0, 0)
+	end
+	do
+		local texture = window.container_barras.cima:GetPushedTexture()
+		texture:ClearAllPoints()
+		texture:SetPoint ("CENTER", window.container_barras.cima, "CENTER", 0, 0)
+	end
+	do
+		local texture = window.container_barras.cima:GetDisabledTexture()
+		texture:ClearAllPoints()
+		texture:SetPoint ("CENTER", window.container_barras.cima, "CENTER", 0, 0)
+	end
 	window.container_barras.cima:SetSize (29, 32)
 	window.container_barras.cima:SetBackdrop (nil)
 
 	window.container_barras.baixo:SetNormalTexture ("Interface\\BUTTONS\\UI-ScrollBar-ScrollUpButton-Up")
 	window.container_barras.baixo:SetPushedTexture ("Interface\\BUTTONS\\UI-ScrollBar-ScrollUpButton-Down")
 	window.container_barras.baixo:SetDisabledTexture ("Interface\\BUTTONS\\UI-ScrollBar-ScrollUpButton-Disabled")
-	window.container_barras.baixo:GetNormalTexture():ClearAndSetPoint ("CENTER", window.container_barras.baixo, "CENTER", 0, 0)
-	window.container_barras.baixo:GetPushedTexture():ClearAndSetPoint ("CENTER", window.container_barras.baixo, "CENTER", 0, 0)
-	window.container_barras.baixo:GetDisabledTexture():ClearAndSetPoint ("CENTER", window.container_barras.baixo, "CENTER", 0, 0)
+	do
+		local texture = window.container_barras.baixo:GetNormalTexture()
+		texture:ClearAllPoints()
+		texture:SetPoint ("CENTER", window.container_barras.baixo, "CENTER", 0, 0)
+	end
+	do
+		local texture = window.container_barras.baixo:GetPushedTexture()
+		texture:ClearAllPoints()
+		texture:SetPoint ("CENTER", window.container_barras.baixo, "CENTER", 0, 0)
+	end
+	do
+		local texture = window.container_barras.baixo:GetDisabledTexture()
+		texture:ClearAllPoints()
+		texture:SetPoint ("CENTER", window.container_barras.baixo, "CENTER", 0, 0)
+	end
 	window.container_barras.baixo:SetSize (29, 32)
 	window.container_barras.baixo:SetBackdrop (nil)
 
@@ -1231,18 +1256,42 @@ local default_skin = function()
 	window.container_alvos.cima:SetNormalTexture ("Interface\\BUTTONS\\UI-ScrollBar-ScrollUpButton-Up")
 	window.container_alvos.cima:SetPushedTexture ("Interface\\BUTTONS\\UI-ScrollBar-ScrollUpButton-Down")
 	window.container_alvos.cima:SetDisabledTexture ("Interface\\BUTTONS\\UI-ScrollBar-ScrollUpButton-Disabled")
-	window.container_alvos.cima:GetNormalTexture():ClearAndSetPoint ("CENTER", window.container_alvos.cima, "CENTER", 0, 0)
-	window.container_alvos.cima:GetPushedTexture():ClearAndSetPoint ("CENTER", window.container_alvos.cima, "CENTER", 0, 0)
-	window.container_alvos.cima:GetDisabledTexture():ClearAndSetPoint ("CENTER", window.container_alvos.cima, "CENTER", 0, 0)
+	do
+		local texture = window.container_alvos.cima:GetNormalTexture()
+		texture:ClearAllPoints()
+		texture:SetPoint ("CENTER", window.container_alvos.cima, "CENTER", 0, 0)
+	end
+	do
+		local texture = window.container_alvos.cima:GetPushedTexture()
+		texture:ClearAllPoints()
+		texture:SetPoint ("CENTER", window.container_alvos.cima, "CENTER", 0, 0)
+	end
+	do
+		local texture = window.container_alvos.cima:GetDisabledTexture()
+		texture:ClearAllPoints()
+		texture:SetPoint ("CENTER", window.container_alvos.cima, "CENTER", 0, 0)
+	end
 	window.container_alvos.cima:SetSize (29, 32)
 	window.container_alvos.cima:SetBackdrop (nil)
 
 	window.container_alvos.baixo:SetNormalTexture ("Interface\\BUTTONS\\UI-ScrollBar-ScrollUpButton-Up")
 	window.container_alvos.baixo:SetPushedTexture ("Interface\\BUTTONS\\UI-ScrollBar-ScrollUpButton-Down")
 	window.container_alvos.baixo:SetDisabledTexture ("Interface\\BUTTONS\\UI-ScrollBar-ScrollUpButton-Disabled")
-	window.container_alvos.baixo:GetNormalTexture():ClearAndSetPoint ("CENTER", window.container_alvos.baixo, "CENTER", 0, 0)
-	window.container_alvos.baixo:GetPushedTexture():ClearAndSetPoint ("CENTER", window.container_alvos.baixo, "CENTER", 0, 0)
-	window.container_alvos.baixo:GetDisabledTexture():ClearAndSetPoint ("CENTER", window.container_alvos.baixo, "CENTER", 0, 0)
+	do
+		local texture = window.container_alvos.baixo:GetNormalTexture()
+		texture:ClearAllPoints()
+		texture:SetPoint ("CENTER", window.container_alvos.baixo, "CENTER", 0, 0)
+	end
+	do
+		local texture = window.container_alvos.baixo:GetPushedTexture()
+		texture:ClearAllPoints()
+		texture:SetPoint ("CENTER", window.container_alvos.baixo, "CENTER", 0, 0)
+	end
+	do
+		local texture = window.container_alvos.baixo:GetDisabledTexture()
+		texture:ClearAllPoints()
+		texture:SetPoint ("CENTER", window.container_alvos.baixo, "CENTER", 0, 0)
+	end
 	window.container_alvos.baixo:SetSize (29, 32)
 	window.container_alvos.baixo:SetBackdrop (nil)
 
@@ -1310,7 +1359,8 @@ local elvui_skin = function()
 		window.extra_frames ["ElvUINameTexture"]:Show()
 	end
 
-	window.title_string:ClearAndSetPoint ("CENTER", window, "CENTER")
+	window.title_string:ClearAllPoints()
+	window.title_string:SetPoint ("CENTER", window, "CENTER")
 	window.title_string:SetPoint ("TOP", window, "TOP", 0, -7)
 	window.title_string:SetParent (titlebar)
 	window.title_string:SetTextColor (.8, .8, .8, 1)

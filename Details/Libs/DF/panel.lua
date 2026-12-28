@@ -3108,7 +3108,7 @@ local chart_panel_add_overlay = function (self, overlayData, color, name, icon)
 end
 
 -- Define the tricube weight function
-function calc_cubeweight (i, j, d)
+local function calc_cubeweight (i, j, d)
     local w = ( 1 - math.abs ((j-i)/d)^3)^3
     if w < 0 then
         w = 0
@@ -3140,9 +3140,9 @@ local calc_lowess_smoothing = function (self, data, bandwidth)
 		-- For all the values in the span, compute the weight and then the linear fit
 
 		for j = jmin, jmax do
-			w = calc_cubeweight (i, j, bandwidth/2)
-			x = j
-			y = data [j]
+			local w = calc_cubeweight (i, j, bandwidth/2)
+			local x = j
+			local y = data [j]
 
 			A = A + w*x
 			B = B + w*y
@@ -3726,7 +3726,6 @@ end
 function DF:CreateGFrame (parent, w, h, linewidth, onenter, onleave, member, name)
 	local f = CreateFrame ("frame", name, parent)
 	f:SetSize (w or 450, h or 150)
-	--f.CustomLine = [[Interface\AddOns\Details\Libs\LibGraph-2.0\line]]
 
 	if (member) then
 		parent [member] = f
@@ -4522,8 +4521,8 @@ function DF:CreateKeybindBox (parent, name, data, callback, width, height, line_
 		self.MyObject.selectedTexture:Show()
 
 		--feedback ao jogador uma vez que as keybinds podem ter o mesmo valor
-		C_Timer:After (.04, function() new_keybind_frame:Hide() end)
-		C_Timer:After (.06, function() new_keybind_frame:Show() end)
+		C_Timer.After (.04, function() new_keybind_frame:Hide() end)
+		C_Timer.After (.06, function() new_keybind_frame:Show() end)
 
 		--atualiza a scroll
 		keybindScroll:UpdateScroll()
@@ -4611,7 +4610,7 @@ function DF:CreateKeybindBox (parent, name, data, callback, width, height, line_
 
 	local set_keybind_key = function (self, button, keybindIndex)
 		if (new_keybind_frame.IsListening) then
-			key = mouseKeys [button] or button
+			local key = mouseKeys [button] or button
 			return registerKeybind (new_keybind_frame, key)
 		end
 		new_keybind_frame.IsListening = true
@@ -4961,6 +4960,7 @@ end
 
 
 function DF:SetKeybindsOnProtectedFrame (frame, bind_string, bind_type_func, bind_macro_func)
+	if InCombatLockdown() then return false end
 
 	bind_type_func (frame)
 	bind_macro_func (frame)
@@ -7939,7 +7939,7 @@ DF.CastFrameFunctions = {
 			self.scheduledHideTime:Cancel()
 		end
 
-		self.scheduledHideTime = C_Timer:NewTicker (delay, self.DoScheduledHide, 1)
+		self.scheduledHideTime = C_Timer.NewTicker (delay, self.DoScheduledHide, 1)
 		self.scheduledHideTime.castBar = self
 	end,
 

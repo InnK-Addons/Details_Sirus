@@ -21,7 +21,7 @@ local env = {
 		if lib == "LibGroupTalents-1.0" then return {GUIDHasTalent = function() return rank end} end
 		return {GetLocale = function() return loc end}
 	end,
-	C_Timer = {After = function(_, delay, fn) assert(delay == 0.1) timers[#timers+1] = fn end},
+	C_Timer = {After = function(delay, fn) assert(delay == 0.1) timers[#timers+1] = fn end},
 	GetSpellInfo = function() return "shield" end, wipe = function(t) for i in pairs(t) do t[i] = nil end end,
 	ipairs = ipairs, pairs = pairs, table = table, tonumber = tonumber, math = math
 }
@@ -52,6 +52,13 @@ for _, id in ipairs({26467, 27539, 47788, 51052, 51271, 54808, 58597, 65684, 319
 end
 for _, id in ipairs({17, 43020, 48066, 50461, 55019, 319895, 374830, 381814, 382874, 382875, 383156}) do
 	assert(d.AbsorbSpells[id])
+end
+for id, duration in pairs({[115295] = 30, [116849] = 12}) do
+	assert(d.AbsorbSpells[id] == duration)
+	apply(1, id)
+	hit(1, id)
+	hit(32, id)
+	env.wipe(d.escudos)
 end
 assert(d.AbsorbSchools[313530] == 126 and d.AbsorbSchools[62606] == 1)
 apply(1, 382874)

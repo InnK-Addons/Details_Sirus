@@ -1501,7 +1501,8 @@ function _detalhes.OpenDetailsDeathRecap (segment, RecapID, fromChat)
 				local button = Details.DeathRecap.Segments[i]
 				if history[i] then
 					offset = offset + 1
-					button:ClearAndSetPoint ("TOPRIGHT", DeathRecapFrame, "TOPRIGHT", (-offset * 22) - 10, -5)
+					button:ClearAllPoints()
+					button:SetPoint ("TOPRIGHT", DeathRecapFrame, "TOPRIGHT", (-offset * 22) - 10, -5)
 					_detalhes.gump:SetFontColor (button.text, i == selected and "orange" or "silver")
 					button:Show()
 				else
@@ -1708,7 +1709,7 @@ detailsOnDeathMenu.warningLabel:Hide()
 
 detailsOnDeathMenu:SetScript ("OnEvent", function (self, event, ...)
 	if (event == "PLAYER_REGEN_ENABLED") then --event == "ENCOUNTER_END" or
-		C_Timer:After (0.5, detailsOnDeathMenu.ShowPanel)
+		C_Timer.After (0.5, detailsOnDeathMenu.ShowPanel)
 	end
 end)
 
@@ -1716,7 +1717,7 @@ function detailsOnDeathMenu.OpenEncounterBreakdown()
 	if (not _detalhes:GetPlugin ("DETAILS_PLUGIN_ENCOUNTER_DETAILS")) then
 		detailsOnDeathMenu.warningLabel.text = "Encounter Breakdown plugin is disabled! Please enable it in the Addon Control Panel."
 		detailsOnDeathMenu.warningLabel:Show()
-		C_Timer:After (5, function()
+		C_Timer.After (5, function()
 			detailsOnDeathMenu.warningLabel:Hide()
 		end)
 	end
@@ -1730,14 +1731,14 @@ function detailsOnDeathMenu.OpenPlayerEndurance()
 	if (not _detalhes:GetPlugin ("DETAILS_PLUGIN_DEATH_GRAPHICS")) then
 		detailsOnDeathMenu.warningLabel.text = "Advanced Death Logs plugin is disabled! Please enable it (or download) in the Addon Control Panel."
 		detailsOnDeathMenu.warningLabel:Show()
-		C_Timer:After (5, function()
+		C_Timer.After (5, function()
 			detailsOnDeathMenu.warningLabel:Hide()
 		end)
 	end
 
 	DetailsPluginContainerWindow.OnMenuClick (nil, nil, "DETAILS_PLUGIN_DEATH_GRAPHICS", true)
 
-	C_Timer:After (0, function()
+	C_Timer.After (0, function()
 		local a = Details_DeathGraphsModeEnduranceButton and Details_DeathGraphsModeEnduranceButton.MyObject:Click()
 	end)
 
@@ -1887,7 +1888,7 @@ function detailsOnDeathMenu.CanShowPanel()
 			local isInInstance = IsInInstance()
 			if (isInInstance) then
 				if (_detalhes.in_combat or _detalhes:IsGroupInCombat()) then
-					C_Timer:After (0.5, detailsOnDeathMenu.ShowPanel)
+					C_Timer.After (0.5, detailsOnDeathMenu.ShowPanel)
 					return false
 				end
 

@@ -2,8 +2,8 @@
 --> global name declaration
 _detalhes = LibStub("AceAddon-3.0"):NewAddon("_detalhes", "AceTimer-3.0", "AceComm-3.0", "AceSerializer-3.0", "NickTag-1.0")
 
-_detalhes.game_version = "v3.3.5"
-_detalhes.userversion = "v1.068"
+_detalhes.game_version = "v5.4.8"
+_detalhes.userversion = "v" .. GetAddOnMetadata("Details", "Version")
 _detalhes.realversion = 142 --core version, this is used to check API version for scripts and plugins (see alias below)
 _detalhes.APIVersion = _detalhes.realversion --core version
 _detalhes.version = _detalhes.userversion .. " (core " .. _detalhes.realversion .. ")" --simple stirng to show to players
@@ -309,7 +309,7 @@ do
 			NONE = "139:196:69:127",
 		}
 
-		_detalhes.classid_to_classstring = {"WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "DEATHKNIGHT", "SHAMAN", "MAGE", "WARLOCK", "DRUID"}
+		_detalhes.classid_to_classstring = {"WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "DEATHKNIGHT", "SHAMAN", "MAGE", "WARLOCK", "MONK", "DRUID"}
 		_detalhes.classstring_to_classid = {}
 		for classid, class in ipairs (_detalhes.classid_to_classstring) do
 			_detalhes.classstring_to_classid [class] = classid

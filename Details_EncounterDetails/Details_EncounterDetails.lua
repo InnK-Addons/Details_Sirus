@@ -237,7 +237,7 @@ local function CreatePluginFrames ()
 
 
 	EncounterDetailsFrame:HookScript ("OnShow", function()
-		C_Timer:After (0.1, function()
+		C_Timer.After (0.1, function()
 			if (not EncounterDetails.LastOpenedTime or EncounterDetails.LastOpenedTime + 2 < GetTime()) then
 				if (_detalhes.AddOnStartTime and _detalhes.AddOnStartTime + 30 < GetTime()) then
 					EncounterDetails:OpenAndRefresh()
@@ -375,7 +375,7 @@ local function CreatePluginFrames ()
 	_detalhes.EncounterDetailsTempWindow = nil
 
 	--> ~remover ~autoabrir �brir ~abrir ~auto
-	--C_Timer:After (.5, EncounterDetails.OpenWindow)
+	--C_Timer.After (.5, EncounterDetails.OpenWindow)
 
 
 end
@@ -802,6 +802,7 @@ function EncounterDetails:OpenAndRefresh (_, segment)
 
 			if (combat.is_boss and EncounterDetails:GetBossDetails (combat.is_boss.mapid, combat.is_boss.index)) then
 				_combat_object = combat
+				EncounterDetails._segment = index
 
 				--the first segment found here will be the first segment the dropdown found, so it can use the index 1 of the dropdown list
 				_G [frame:GetName().."SegmentsDropdown"].MyObject:Select (1, true)
@@ -1609,7 +1610,7 @@ local events_to_track = {
 local enemy_spell_pool
 local CLEvents = function (self, event, ...)
 
-	local time, token, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, school, aura_type = ...
+	local time, token, hideCaster, who_serial, who_name, who_flags, sourceRaidFlags, alvo_serial, alvo_name, alvo_flags, destRaidFlags, spellid, spellname, school, aura_type = ...
 
 	if (events_to_track [token] and _bit_band (who_flags or 0x0, 0x00000060) ~= 0) then
 		local t = enemy_spell_pool [spellid]

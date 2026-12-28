@@ -1929,6 +1929,8 @@ _detalhes.EncounterDetailsTempWindow = function (EncounterDetails)
 
 	local build_actor_menu = function()
 		local t = {}
+		-- The dropdown requests its options before a combat segment is selected.
+		if not EncounterDetails._segment then return t end
 		local combat = EncounterDetails:GetCombat (EncounterDetails._segment)
 
 		if (combat) then

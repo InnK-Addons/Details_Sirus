@@ -381,7 +381,7 @@ end
 		end
 
 		function ChartViewer:OnCombatEnter()
-			C_Timer:After (1, check_for_boss)
+			C_Timer.After (1, check_for_boss)
 		end
 
 ----------> Icon show functions
@@ -449,8 +449,7 @@ end
 		end
 
 		ChartViewer.CanShowOrHideButtonEvents = {
-			["PARTY_MEMBERS_CHANGED"] = true,
-			["RAID_ROSTER_UPDATE"] = true,
+			["GROUP_ROSTER_UPDATE"] = true,
 			["ZONE_CHANGED_NEW_AREA"] = true,
 			["PLAYER_ENTERING_WORLD"] = true,
 		}
@@ -1088,8 +1087,7 @@ function ChartViewer:OnEvent (_, event, ...)
 			end
 
 			--> register wow events
-			CVF:RegisterEvent ("PARTY_MEMBERS_CHANGED")
-			CVF:RegisterEvent ("RAID_ROSTER_UPDATE")
+			CVF:RegisterEvent ("GROUP_ROSTER_UPDATE")
 			CVF:RegisterEvent ("ZONE_CHANGED_NEW_AREA")
 			CVF:RegisterEvent ("PLAYER_ENTERING_WORLD")
 
@@ -1120,7 +1118,7 @@ function ChartViewer:OnEvent (_, event, ...)
 			--> embed the plugin into the plugin window
 			DetailsPluginContainerWindow.EmbedPlugin (ChartViewer, ChartViewerWindowFrame)
 
-			C_Timer:After (5, function()
+			C_Timer.After (5, function()
 				--> adjust the size of the chart frame
 				local height = ChartViewerWindowFrame:GetHeight()
 				ChartViewerWindowFrameChartFrame:SetSize (ChartViewerWindowFrame:GetWidth()-20, height-100)

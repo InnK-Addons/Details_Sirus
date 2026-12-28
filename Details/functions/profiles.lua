@@ -636,6 +636,9 @@ local default_profile = {
 			[62] = {(128/512) + 0.001953125, 192/512, 64/512, 128/512}, --> mage arcane
 			[63] = {192/512, 256/512, 64/512, 128/512}, --> mage fire
 			[64] = {256/512, 320/512, 64/512, 128/512}, --> mage frost
+			[268] = {320/512, 384/512, 64/512, 128/512}, --> monk brewmaster
+			[270] = {384/512, 448/512, 64/512, 128/512}, --> monk mistweaver
+			[269] = {448/512, 512/512, 64/512, 128/512}, --> monk windwalker
 
 			[65] = {0, 64/512, 128/512, 192/512}, --> paladin holy
 			[66] = {64/512, 128/512, 128/512, 192/512}, --> paladin protect
@@ -665,6 +668,7 @@ local default_profile = {
 	--> class icons and colors
 		class_icons_small = [[Interface\AddOns\Details\images\classes_small]],
 		class_coords = {
+			["MONK"] = {0.49609375, 0.7421875, 0.5, 0.75},
 			["HUNTER"] = {
 				0, -- [1]
 				0.25, -- [2]
@@ -770,6 +774,7 @@ local default_profile = {
 			},
 
 		class_colors = {
+			["MONK"] = {0, 1, 0.59},
 			["HUNTER"] = {
 				0.67, -- [1]
 				0.83, -- [2]

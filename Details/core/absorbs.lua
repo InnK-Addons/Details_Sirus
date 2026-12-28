@@ -148,7 +148,7 @@ function parser:RemoveShield(serial, guid, target, id)
 				end
 			end
 			entry.pending = expire
-			C_Timer:After(0.1, expire)
+			C_Timer.After(0.1, expire)
 			return
 		end
 	end

@@ -287,7 +287,7 @@ local function CreatePluginFrames ()
 				end
 			else
 				if _IsInGroup() then
-					for i = 1, GetNumPartyMembers() do
+					for i = 1, GetNumSubgroupMembers() do
 						ReadUnit("party" .. i)
 					end
 				elseif UnitExists("pet") then

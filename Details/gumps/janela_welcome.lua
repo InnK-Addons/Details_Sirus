@@ -121,7 +121,8 @@ function _detalhes:OpenWelcomeWindow()
 
 		function _detalhes:WelcomeSetLoc()
 			local instance = _detalhes.tabela_instancias [1]
-			instance.baseframe:ClearAndSetPoint ("left", DetailsWelcomeWindow, "right", 10, 0)
+			instance.baseframe:ClearAllPoints()
+			instance.baseframe:SetPoint ("left", DetailsWelcomeWindow, "right", 10, 0)
 			DetailsWelcomeWindow.SetLocTimer = nil
 		end
 		DetailsWelcomeWindow.SetLocTimer = _detalhes:ScheduleTimer ("WelcomeSetLoc", 12)

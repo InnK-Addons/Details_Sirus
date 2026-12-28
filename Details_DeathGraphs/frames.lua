@@ -723,7 +723,7 @@ do
 				if (t[5] / max_encounters * 100 < 35) then
 					t[4] = 101
 				else
-					d_percent = math.abs ((#t[6] / t[5] * 100) - 100)
+					local d_percent = math.abs ((#t[6] / t[5] * 100) - 100)
 					t[4] = d_percent
 				end
 			end

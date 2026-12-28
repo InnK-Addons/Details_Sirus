@@ -290,7 +290,7 @@ NickTag.EventFrame.InfoSendCooldown = 0
 function NickTag.OnEvent(self, event, ...)
 	if(NickTag.EventFrame.InfoSendCooldown > time()) then
 		if(not NickTag.EventFrame.ScheduledSend or NickTag.EventFrame.ScheduledSend._cancelled) then
-			NickTag.EventFrame.ScheduledSend = C_Timer:NewTicker(30, NickTag.SendPersona, 1)
+			NickTag.EventFrame.ScheduledSend = C_Timer.NewTicker(30, NickTag.SendPersona, 1)
 		end
 	else
 		NickTag:SendPersona()
@@ -299,8 +299,7 @@ end
 
 --when the roster changes or the player enters the game, send the persona to guild mates
 --send on roster update can only happen every 30 seconds, if is on cooldown, it'll schedule an update
-NickTag.EventFrame:RegisterEvent("PARTY_MEMBERS_CHANGED")
-NickTag.EventFrame:RegisterEvent("RAID_ROSTER_UPDATE")
+NickTag.EventFrame:RegisterEvent("GROUP_ROSTER_UPDATE")
 NickTag.EventFrame:RegisterEvent("PLAYER_LOGIN")
 
 NickTag.EventFrame:SetScript("OnEvent", NickTag.OnEvent)
@@ -358,7 +357,7 @@ function NickTag:ResetPlayerPersona()
 			playerPersona[CONST_INDEX_BACKGROUND_COLOR] = false
 			playerPersona[CONST_INDEX_REVISION] = playerPersona[CONST_INDEX_REVISION] + 1
 
-			C_Timer:After(1, NickTag.SendPersona)
+			C_Timer.After(1, NickTag.SendPersona)
 		end
 	end
 end
@@ -455,7 +454,7 @@ for letter in chinese:gmatch(".") do
 end
 
 --> trim from from http://lua-users.org/wiki/StringTrim
-function trim(s)
+local function trim(s)
 	local from = s:match"^%s*()"
 	return from > #s and "" or s:match(".*%S", from)
 end

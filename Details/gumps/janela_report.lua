@@ -273,7 +273,8 @@ local _UIParent = UIParent --> wow api locals
 		local UIscale = UIParent:GetScale()
 		x = x * UIscale / scale
 		y = y * UIscale / scale
-		self:ClearAndSetPoint ("CENTER", UIParent, "CENTER", x, y)
+		self:ClearAllPoints()
+		self:SetPoint ("CENTER", UIParent, "CENTER", x, y)
 	end
 	local function seta_scripts (este_gump)
 		--> Janela
@@ -652,14 +653,17 @@ local function cria_check_buttons (este_gump)
 		b:Hide()
 
 		window.dropdown:SetWidth (155)
-		window.dropdown:ClearAndSetPoint ("TOPLEFT", window, "TOPLEFT", anchorX, -30)
+		window.dropdown:ClearAllPoints()
+		window.dropdown:SetPoint ("TOPLEFT", window, "TOPLEFT", anchorX, -30)
 		window.dropdown:SetBackdrop ({bgFile = [[Interface\DialogFrame\UI-DialogBox-Background-Dark]], edgeFile = [[Interface\Buttons\WHITE8X8]], edgeSize = 1, tile=true,
 		tileSize = 64, insets = {left = 0, right = 0, top = 0, bottom = 0}})
 		window.dropdown:SetBackdropBorderColor (0, 0, 0, 0.5)
 		window.dropdown:SetBackdropColor (0, 0, 0, 0.1)
 
-		window.wisp_who:ClearAndSetPoint ("TOPLEFT", window.dropdown.widget, "BOTTOMLEFT", 0, -10)
-		window.editbox:ClearAndSetPoint ("TOPLEFT", window.wisp_who, "BOTTOMLEFT", 0, -3)
+		window.wisp_who:ClearAllPoints()
+		window.wisp_who:SetPoint ("TOPLEFT", window.dropdown.widget, "BOTTOMLEFT", 0, -10)
+		window.editbox:ClearAllPoints()
+		window.editbox:SetPoint ("TOPLEFT", window.wisp_who, "BOTTOMLEFT", 0, -3)
 		window.editbox:SetWidth (155)
 		window.editbox:SetHeight (20)
 		window.editbox:SetBackdrop ({bgFile = [[Interface\DialogFrame\UI-DialogBox-Background-Dark]], edgeFile = [[Interface\Buttons\WHITE8X8]], edgeSize = 1, tile=true,
@@ -667,9 +671,11 @@ local function cria_check_buttons (este_gump)
 		window.editbox:SetBackdropBorderColor (0, 0, 0, 0.5)
 		window.editbox:SetBackdropColor (0, 0, 0, 0.3)
 
-		window.linhas_amt:ClearAndSetPoint ("TOPLEFT", window.editbox, "BOTTOMLEFT", 0, -10)
+		window.linhas_amt:ClearAllPoints()
+		window.linhas_amt:SetPoint ("TOPLEFT", window.editbox, "BOTTOMLEFT", 0, -10)
 		window.slider:SetWidth (155)
-		window.slider:ClearAndSetPoint ("TOPLEFT", window.linhas_amt, "BOTTOMLEFT", 0, -3)
+		window.slider:ClearAllPoints()
+		window.slider:SetPoint ("TOPLEFT", window.linhas_amt, "BOTTOMLEFT", 0, -3)
 		window.slider:SetBackdrop ({bgFile = [[Interface\DialogFrame\UI-DialogBox-Background-Dark]], edgeFile = [[Interface\Buttons\WHITE8X8]], edgeSize = 1, tile=true,
 		tileSize = 64, insets = {left = 0, right = 0, top = 0, bottom = 0}})
 		window.slider:SetBackdropBorderColor (0, 0, 0, 0.5)
@@ -687,14 +693,20 @@ local function cria_check_buttons (este_gump)
 		tileSize = 64, insets = {left = 0, right = 0, top = 0, bottom = 0}})
 		reverse_checkbox:SetBackdropBorderColor (0, 0, 0, 0.5)
 		reverse_checkbox:SetBackdropColor (0, 0, 0, 0.3)
-		reverse_checkbox:ClearAndSetPoint ("TOPLEFT", window.slider, "BOTTOMLEFT", 0, -8)
+		reverse_checkbox:ClearAllPoints()
+		reverse_checkbox:SetPoint ("TOPLEFT", window.slider, "BOTTOMLEFT", 0, -8)
 		reverse_checkbox:SetSize (14, 14)
 		reverse_checkbox:SetNormalTexture (nil)
 		reverse_checkbox:SetPushedTexture (nil)
 		reverse_checkbox:SetHighlightTexture (nil)
-		_G [reverse_checkbox:GetName().."Text"]:ClearAndSetPoint ("LEFT", reverse_checkbox, "RIGHT", 2, 0)
+		do
+			local texture = _G [reverse_checkbox:GetName().."Text"]
+			texture:ClearAllPoints()
+			texture:SetPoint ("LEFT", reverse_checkbox, "RIGHT", 2, 0)
+		end
 
-		window.enviar:ClearAndSetPoint ("BOTTOM", window, "BOTTOM", 0, 10)
+		window.enviar:ClearAllPoints()
+		window.enviar:SetPoint ("BOTTOM", window, "BOTTOM", 0, 10)
 		window.enviar:SetBackdrop ({bgFile = [[Interface\DialogFrame\UI-DialogBox-Background-Dark]], edgeFile = [[Interface\Buttons\WHITE8X8]], edgeSize = 1, tile=true,
 		tileSize = 64, insets = {left = 0, right = 0, top = 0, bottom = 0}})
 		window.enviar:SetBackdropBorderColor (0, 0, 0, 0.5)
@@ -727,7 +739,8 @@ local function cria_check_buttons (este_gump)
 			window.elvui_widgets[#window.elvui_widgets+1] = titlebar
 		end
 
-		window.title:ClearAndSetPoint ("CENTER", window, "CENTER")
+		window.title:ClearAllPoints()
+		window.title:SetPoint ("CENTER", window, "CENTER")
 		window.title:SetPoint ("TOP", window, "TOP", 0, -7)
 		window.title:SetParent (_G [window:GetName() .. "ElvUITitleBar"])
 		window.title:SetTextColor (.8, .8, .8, 1)
@@ -785,18 +798,23 @@ local function cria_check_buttons (este_gump)
 		Details_Report_CB_2:Hide()
 
 		window.dropdown:SetWidth (145)
-		window.dropdown:ClearAndSetPoint ("TOPLEFT", window, "TOPLEFT", 175, -68)
+		window.dropdown:ClearAllPoints()
+		window.dropdown:SetPoint ("TOPLEFT", window, "TOPLEFT", 175, -68)
 
-		window.wisp_who:ClearAndSetPoint ("TOPLEFT", window.dropdown.widget, "BOTTOMLEFT", 0, -10)
-		window.editbox:ClearAndSetPoint ("TOPLEFT", window.wisp_who, "BOTTOMLEFT", 0, -3)
+		window.wisp_who:ClearAllPoints()
+		window.wisp_who:SetPoint ("TOPLEFT", window.dropdown.widget, "BOTTOMLEFT", 0, -10)
+		window.editbox:ClearAllPoints()
+		window.editbox:SetPoint ("TOPLEFT", window.wisp_who, "BOTTOMLEFT", 0, -3)
 		window.editbox:SetWidth (145)
 		window.editbox:SetHeight (20)
 		window.editbox:SetBackdrop ({bgFile = [[Interface\DialogFrame\UI-DialogBox-Background-Dark]], edgeFile = [[Interface\AddOns\Details\images\border_3]], tile=true,
 		edgeSize = 15, tileSize = 64, insets = {left = 3, right = 3, top = 4, bottom = 4}})
 
-		window.linhas_amt:ClearAndSetPoint ("TOPLEFT", window.editbox, "BOTTOMLEFT", 0, -7)
+		window.linhas_amt:ClearAllPoints()
+		window.linhas_amt:SetPoint ("TOPLEFT", window.editbox, "BOTTOMLEFT", 0, -7)
 		window.slider :SetWidth (145)
-		window.slider:ClearAndSetPoint ("TOPLEFT", window.linhas_amt, "BOTTOMLEFT", 0, -3)
+		window.slider:ClearAllPoints()
+		window.slider:SetPoint ("TOPLEFT", window.linhas_amt, "BOTTOMLEFT", 0, -3)
 		window.slider:SetBackdrop ({bgFile = [[Interface\DialogFrame\UI-DialogBox-Background-Dark]], edgeFile = [[Interface\AddOns\Details\images\border_3]], tile=true,
 		edgeSize = 15, tileSize = 64, insets = {left = 3, right = 3, top = 4, bottom = 4}})
 
@@ -808,14 +826,20 @@ local function cria_check_buttons (este_gump)
 		local reverse_checkbox = Details_Report_CB_2
 		reverse_checkbox:Show()
 		reverse_checkbox:SetBackdrop (nil)
-		reverse_checkbox:ClearAndSetPoint ("TOPLEFT", window.slider, "BOTTOMLEFT", -1, -4)
+		reverse_checkbox:ClearAllPoints()
+		reverse_checkbox:SetPoint ("TOPLEFT", window.slider, "BOTTOMLEFT", -1, -4)
 		reverse_checkbox:SetSize (26, 26)
 		reverse_checkbox:SetNormalTexture ([[Interface\Buttons\UI-CheckBox-Up]])
 		reverse_checkbox:SetPushedTexture ([[Interface\Buttons\UI-CheckBox-Down]])
 		reverse_checkbox:SetHighlightTexture ([[Interface\Buttons\UI-CheckBox-Highlight]])
-		_G [reverse_checkbox:GetName().."Text"]:ClearAndSetPoint ("LEFT", reverse_checkbox, "RIGHT", 2, 0)
+		do
+			local texture = _G [reverse_checkbox:GetName().."Text"]
+			texture:ClearAllPoints()
+			texture:SetPoint ("LEFT", reverse_checkbox, "RIGHT", 2, 0)
+		end
 
-		window.enviar:ClearAndSetPoint ("TOPLEFT", reverse_checkbox, "BOTTOMLEFT", 0, -4)
+		window.enviar:ClearAllPoints()
+		window.enviar:SetPoint ("TOPLEFT", reverse_checkbox, "BOTTOMLEFT", 0, -4)
 		window.enviar.Left:Show()
 		window.enviar.Middle:Show()
 		window.enviar.Right:Show()

@@ -371,7 +371,8 @@ function _detalhes:OpenOptionsWindow (instance, no_reopen, section)
 		--
 		local group_editing = CreateFrame ("CheckButton", "DetailsOptionsWindowGroupEditing", window.widget, "ChatConfigCheckButtonTemplate")
 		DetailsOptionsWindowGroupEditingText:ClearAllPoints()
-		group_editing:ClearAndSetPoint ("right", DetailsOptionsWindowGroupEditingText, "left", -1, 0)
+		group_editing:ClearAllPoints()
+		group_editing:SetPoint ("right", DetailsOptionsWindowGroupEditingText, "left", -1, 0)
 		DetailsOptionsWindowGroupEditingText:SetText (Loc["Editing Group"])
 		DetailsOptionsWindowGroupEditingText:SetPoint ("right", instances_string.widget, "left", -20, 0)
 		DetailsOptionsWindowGroupEditingText:SetTextColor (1, 0.8, 0)
@@ -443,7 +444,8 @@ function _detalhes:OpenOptionsWindow (instance, no_reopen, section)
 		local hide_3d_world = CreateFrame ("CheckButton", "DetailsOptionsWindowDisable3D", window.widget, "ChatConfigCheckButtonTemplate")
 		hide_3d_world:SetPoint ("bottomleft", window.widget, "bottomleft", 28, 7)
 		DetailsOptionsWindowDisable3DText:SetText (Loc ["STRING_OPTIONS_INTERFACEDIT"])
-		DetailsOptionsWindowDisable3DText:ClearAndSetPoint ("left", hide_3d_world, "right", -2, 1)
+		DetailsOptionsWindowDisable3DText:ClearAllPoints()
+		DetailsOptionsWindowDisable3DText:SetPoint ("left", hide_3d_world, "right", -2, 1)
 		DetailsOptionsWindowDisable3DText:SetTextColor (1, 0.8, 0)
 		hide_3d_world.tooltip = "Goodbye Cruel World :("
 		hide_3d_world:SetHitRectInsets (0, -105, 0, 0)
@@ -1087,7 +1089,8 @@ local menus2 = {
 
 			--> move the title text to titlebar
 			title:SetParent (titlebar)
-			title:ClearAndSetPoint ("center", titlebar, "center")
+			title:ClearAllPoints()
+			title:SetPoint ("center", titlebar, "center")
 			--title:SetPoint ("top", titlebar, "top", 0, -6)
 
 			--> move the close button to titlebar
@@ -1139,7 +1142,8 @@ local menus2 = {
 
 			fillbars_image:Hide()
 
-			DetailsOptionsWindowGroupEditingText:ClearAndSetPoint ("bottomright", instances.widget, "topright", 0, 2)
+			DetailsOptionsWindowGroupEditingText:ClearAllPoints()
+			DetailsOptionsWindowGroupEditingText:SetPoint ("bottomright", instances.widget, "topright", 0, 2)
 
 			_detalhes:SetFontSize (DetailsOptionsWindowGroupEditingText, 10)
 			instances_string.textsize = 10
@@ -1175,9 +1179,21 @@ local menus2 = {
 						up:SetNormalTexture ([[Interface\Buttons\Arrow-Up-Up]])
 						up:SetPushedTexture ([[Interface\Buttons\Arrow-Up-Down]])
 						up:SetDisabledTexture ([[Interface\Buttons\Arrow-Up-Disabled]])
-						up:GetNormalTexture():ClearAndSetPoint ("center", up, "center", 1, 1)
-						up:GetPushedTexture():ClearAndSetPoint ("center", up, "center", 1, 1)
-						up:GetDisabledTexture():ClearAndSetPoint ("center", up, "center", 1, 1)
+						do
+							local texture = up:GetNormalTexture()
+							texture:ClearAllPoints()
+							texture:SetPoint ("center", up, "center", 1, 1)
+						end
+						do
+							local texture = up:GetPushedTexture()
+							texture:ClearAllPoints()
+							texture:SetPoint ("center", up, "center", 1, 1)
+						end
+						do
+							local texture = up:GetDisabledTexture()
+							texture:ClearAllPoints()
+							texture:SetPoint ("center", up, "center", 1, 1)
+						end
 						up:SetSize (16, 16)
 						up:SetBackdrop ({edgeFile = [[Interface\Buttons\WHITE8X8]], edgeSize = 1, bgFile = [[Interface\AddOns\Details\images\background]]})
 						up:SetBackdropColor (0, 0, 0, 0.3)
@@ -1186,9 +1202,21 @@ local menus2 = {
 						down:SetNormalTexture ([[Interface\Buttons\Arrow-Down-Up]])
 						down:SetPushedTexture ([[Interface\Buttons\Arrow-Down-Down]])
 						down:SetDisabledTexture ([[Interface\Buttons\Arrow-Down-Disabled]])
-						down:GetNormalTexture():ClearAndSetPoint ("center", down, "center", 1, -5)
-						down:GetPushedTexture():ClearAndSetPoint ("center", down, "center", 1, -5)
-						down:GetDisabledTexture():ClearAndSetPoint ("center", down, "center", 1, -5)
+						do
+							local texture = down:GetNormalTexture()
+							texture:ClearAllPoints()
+							texture:SetPoint ("center", down, "center", 1, -5)
+						end
+						do
+							local texture = down:GetPushedTexture()
+							texture:ClearAllPoints()
+							texture:SetPoint ("center", down, "center", 1, -5)
+						end
+						do
+							local texture = down:GetDisabledTexture()
+							texture:ClearAllPoints()
+							texture:SetPoint ("center", down, "center", 1, -5)
+						end
 						down:SetSize (16, 16)
 						down:SetBackdrop ({edgeFile = [[Interface\Buttons\WHITE8X8]], edgeSize = 1, bgFile = [[Interface\AddOns\Details\images\background]]})
 						down:SetBackdropColor (0, 0, 0, 0.35)
@@ -1925,7 +1953,7 @@ function window:CreateFrame18()
 			--> configure feature button
 				local configure_event_tracker = function()
 					_detalhes:OpenEventTrackerOptions (true)
-					C_Timer:After (0.2, function()
+					C_Timer.After (0.2, function()
 						window:Hide()
 					end)
 				end
@@ -1964,7 +1992,7 @@ function window:CreateFrame18()
 			--> configure feature button
 				local configure_current_dps = function()
 					_detalhes:OpenCurrentRealDPSOptions (true)
-					C_Timer:After (0.2, function()
+					C_Timer.After (0.2, function()
 						window:Hide()
 					end)
 				end

@@ -513,7 +513,8 @@ local update_line = function(self, target_frame)
 			guide_balls[#guide_balls+1] = ball
 		end
 
-		ball:ClearAndSetPoint("CENTER", self, "CENTER", x, y) --baseframse center
+		ball:ClearAllPoints()
+		ball:SetPoint("CENTER", self, "CENTER", x, y) --baseframse center
 		ball:Show()
 		ball:SetVertexColor(unpack(color))
 	end
@@ -1637,13 +1638,15 @@ local lockFunctionOnClick = function(button, button_type, button2, isFromOptions
 			baseframe.resize_esquerda:SetAlpha(1)
 		end
 
-		button:ClearAndSetPoint("right", baseframe.resize_direita, "left", -1, 1.5)
+		button:ClearAllPoints()
+		button:SetPoint("right", baseframe.resize_direita, "left", -1, 1.5)
 	else
 		baseframe.isLocked = true
 		baseframe.instance.isLocked = true
 		button.label:SetText(Loc["STRING_UNLOCK_WINDOW"])
 		button:SetWidth(button.label:GetStringWidth()+2)
-		button:ClearAndSetPoint("bottomright", baseframe, "bottomright", -3, 0)
+		button:ClearAllPoints()
+		button:SetPoint("bottomright", baseframe, "bottomright", -3, 0)
 		baseframe.resize_direita:SetAlpha(0)
 		baseframe.resize_esquerda:SetAlpha(0)
 	end
@@ -2276,7 +2279,8 @@ local icon_frame_on_click_up = function(self, button)
 				f.question_icon:SetSize(16, 16)
 			end
 
-			f.question_icon:ClearAndSetPoint("center", self, "center")
+			f.question_icon:ClearAllPoints()
+			f.question_icon:SetPoint("center", self, "center")
 			f.question_icon:Show()
 
 			if(not _detalhes.HideBarQuestionIcon) then
@@ -2312,7 +2316,8 @@ local icon_frame_on_click_up = function(self, button)
 
 		anim:Show()
 		anim:SetParent(self)
-		anim:ClearAndSetPoint("center", self, "center")
+		anim:ClearAllPoints()
+		anim:SetPoint("center", self, "center")
 		anim:SetFrameStrata("TOOLTIP")
 		anim:SetSize(self:GetWidth()*1.7, self:GetHeight()*1.7)
 
@@ -3039,7 +3044,7 @@ local function CreateAlertFrame(baseframe, instancia)
 	end
 
 	function alert_bg:DoFlash()
-		C_Timer:After(0.23, do_flash)
+		C_Timer.After(0.23, do_flash)
 	end
 
 	alert_bg.text = text
@@ -3192,7 +3197,8 @@ do
 		x = x * UIscale / scale
 		y = y * UIscale / scale
 		self:SetParent(UIParent)
-		self:ClearAndSetPoint("center", UIParent, "center", x, y)
+		self:ClearAllPoints()
+		self:SetPoint("center", UIParent, "center", x, y)
 	end
 
 	tooltip_anchor.alert = CreateFrame("frame", "DetailsTooltipAnchorAlert", UIParent) -- "ActionBarButtonSpellActivationAlert"
@@ -3708,10 +3714,12 @@ function _detalhes:SetBarGrowDirection(direction)
 
 			if(self.toolbar_side == 1) then
 				--> if titlebar is attached to the top side, don't add any midifiers
-				row:ClearAndSetPoint("topleft", baseframe, "topleft", x, y)
+				row:ClearAllPoints()
+				row:SetPoint("topleft", baseframe, "topleft", x, y)
 			else
 				--> if the titlebar is on the bottom side, remove the gap between the baseframe and the titlebar
-				row:ClearAndSetPoint("topleft", baseframe, "topleft", x, y - 1)
+				row:ClearAllPoints()
+				row:SetPoint("topleft", baseframe, "topleft", x, y - 1)
 			end
 		end
 
@@ -3720,10 +3728,12 @@ function _detalhes:SetBarGrowDirection(direction)
 			local y = height *(index - 1)
 			if(self.toolbar_side == 1) then
 				--> if the titlebar is attached to the top side, we want to align bars a little above
-				row:ClearAndSetPoint("bottomleft", baseframe, "bottomleft", x, y + 2)
+				row:ClearAllPoints()
+				row:SetPoint("bottomleft", baseframe, "bottomleft", x, y + 2)
 			else
 				--> the titlebar is on the bottom side, align bars on the bottom
-				row:ClearAndSetPoint("bottomleft", baseframe, "bottomleft", x, y + 0)
+				row:ClearAllPoints()
+				row:SetPoint("bottomleft", baseframe, "bottomleft", x, y + 0)
 			end
 		end
 	end
@@ -4423,15 +4433,18 @@ function _detalhes:InstanceRefreshRows(instancia)
 			row.texto_direita:SetJustifyH("right")
 			row.texto_esquerdo:SetJustifyH("left")
 
-			row.texto_direita:ClearAndSetPoint("right", row.statusbar, "right")
+			row.texto_direita:ClearAllPoints()
+			row.texto_direita:SetPoint("right", row.statusbar, "right")
 
 			row.icone_classe:SetShown(not no_icon)
 			if(no_icon) then
 				row.statusbar:SetPoint("topleft", row, "topleft")
 				row.statusbar:SetPoint("bottomright", row, "bottomright")
-				row.texto_esquerdo:ClearAndSetPoint("left", row.statusbar, "left", 2, 0)
+				row.texto_esquerdo:ClearAllPoints()
+				row.texto_esquerdo:SetPoint("left", row.statusbar, "left", 2, 0)
 			else
-				row.icone_classe:ClearAndSetPoint("left", row, "left", icon_offset_x, icon_offset_y)
+				row.icone_classe:ClearAllPoints()
+				row.icone_classe:SetPoint("left", row, "left", icon_offset_x, icon_offset_y)
 
 				if(start_after_icon) then
 					row.statusbar:SetPoint("topleft", row.icone_classe, "topright")
@@ -4440,26 +4453,30 @@ function _detalhes:InstanceRefreshRows(instancia)
 				end
 
 				row.statusbar:SetPoint("bottomright", row, "bottomright")
-				row.texto_esquerdo:ClearAndSetPoint("left", row.icone_classe, "right", 3, 0)
+				row.texto_esquerdo:ClearAllPoints()
+				row.texto_esquerdo:SetPoint("left", row.icone_classe, "right", 3, 0)
 			end
 		else
 
 			row.texto_direita:SetJustifyH("left")
 			row.texto_esquerdo:SetJustifyH("right")
 
-			row.texto_direita:ClearAndSetPoint("left", row.statusbar, "left", 1, 0)
+			row.texto_direita:ClearAllPoints()
+			row.texto_direita:SetPoint("left", row.statusbar, "left", 1, 0)
 
 			row.icone_classe:SetShown(not no_icon)
 			if(no_icon) then
 				row.statusbar:SetPoint("topleft", row, "topleft")
 				row.statusbar:SetPoint("bottomright", row, "bottomright")
-				row.texto_esquerdo:ClearAndSetPoint("right", row.statusbar, "right", -2, 0)
+				row.texto_esquerdo:ClearAllPoints()
+				row.texto_esquerdo:SetPoint("right", row.statusbar, "right", -2, 0)
 
 				row.right_to_left_texture:SetPoint("topright", row.statusbar, "topright")
 				row.right_to_left_texture:SetPoint("bottomright", row.statusbar, "bottomright")
 			else
 
-				row.icone_classe:ClearAndSetPoint("right", row, "right", icon_offset_x, icon_offset_y)
+				row.icone_classe:ClearAllPoints()
+				row.icone_classe:SetPoint("right", row, "right", icon_offset_x, icon_offset_y)
 
 				if(start_after_icon) then
 					row.statusbar:SetPoint("bottomright", row.icone_classe, "bottomleft")
@@ -4469,7 +4486,8 @@ function _detalhes:InstanceRefreshRows(instancia)
 
 				row.statusbar:SetPoint("topleft", row, "topleft")
 
-				row.texto_esquerdo:ClearAndSetPoint("right", row.icone_classe, "left", -2, 0)
+				row.texto_esquerdo:ClearAllPoints()
+				row.texto_esquerdo:SetPoint("right", row.icone_classe, "left", -2, 0)
 			end
 		end
 
@@ -6389,7 +6407,7 @@ end
 local updateClickThroughListener = _detalhes:CreateEventListener()
 function updateClickThroughListener:EnterCombat()
 	_detalhes:InstanceCall(function(instance)
-		C_Timer:After(1.5, function()
+		C_Timer.After(1.5, function()
 			instance:UpdateClickThrough()
 		end)
 	end)
@@ -6773,16 +6791,19 @@ function _detalhes:AttributeMenu(enabled, pos_x, pos_y, font, size, color, side,
 	--> anchor
 	if(side == 1) then --> a string esta no lado de cima
 		if(self.toolbar_side == 1) then -- a toolbar esta em cima
-			self.menu_attribute_string:ClearAndSetPoint("bottomleft", self.baseframe.cabecalho.ball, "bottomright", self.attribute_text.anchor[1], self.attribute_text.anchor[2])
+			self.menu_attribute_string:ClearAllPoints()
+			self.menu_attribute_string:SetPoint("bottomleft", self.baseframe.cabecalho.ball, "bottomright", self.attribute_text.anchor[1], self.attribute_text.anchor[2])
 
 		elseif(self.toolbar_side == 2) then --a toolbar esta em baixo
-			self.menu_attribute_string:ClearAndSetPoint("bottomleft", self.baseframe, "topleft", self.attribute_text.anchor[1] + 21, self.attribute_text.anchor[2])
+			self.menu_attribute_string:ClearAllPoints()
+			self.menu_attribute_string:SetPoint("bottomleft", self.baseframe, "topleft", self.attribute_text.anchor[1] + 21, self.attribute_text.anchor[2])
 
 		end
 
 	elseif(side == 2) then --> a string esta no lado de baixo
 		if(self.toolbar_side == 1) then --toolbar esta em cima
-			self.menu_attribute_string:ClearAndSetPoint("left", self.baseframe.rodape.StatusBarLeftAnchor, "left", self.attribute_text.anchor[1] + 16, self.attribute_text.anchor[2] - 6)
+			self.menu_attribute_string:ClearAllPoints()
+			self.menu_attribute_string:SetPoint("left", self.baseframe.rodape.StatusBarLeftAnchor, "left", self.attribute_text.anchor[1] + 16, self.attribute_text.anchor[2] - 6)
 
 		elseif(self.toolbar_side == 2) then --toolbar esta em baixo
 			self.menu_attribute_string:SetPoint("bottomleft", self.baseframe.cabecalho.ball, "topright", self.attribute_text.anchor[1], self.attribute_text.anchor[2] - 19)
@@ -7131,7 +7152,8 @@ function _detalhes:ToolbarSide(side, only_update_anchors)
 		--> icon(ball) point
 		local x, y = unpack(skin.icon_point_anchor)
 		x = x +(anchor_mod)
-		self.baseframe.cabecalho.ball_point:ClearAndSetPoint("bottomleft", self.baseframe, "topleft", x, y)
+		self.baseframe.cabecalho.ball_point:ClearAllPoints()
+		self.baseframe.cabecalho.ball_point:SetPoint("bottomleft", self.baseframe, "topleft", x, y)
 
 		--> ball
 		if(self.hide_icon) then
@@ -7144,14 +7166,16 @@ function _detalhes:ToolbarSide(side, only_update_anchors)
 
 		local x, y = unpack(skin.left_corner_anchor)
 		x = x +(anchor_mod)
-		self.baseframe.cabecalho.ball:ClearAndSetPoint("bottomleft", self.baseframe, "topleft", x, y)
+		self.baseframe.cabecalho.ball:ClearAllPoints()
+		self.baseframe.cabecalho.ball:SetPoint("bottomleft", self.baseframe, "topleft", x, y)
 
 		--> ball r
 		self.baseframe.cabecalho.ball_r:SetTexCoord(unpack(COORDS_RIGHT_BALL))
 
 		local x, y = unpack(skin.right_corner_anchor)
 		x = x +((anchor_mod) * -1)
-		self.baseframe.cabecalho.ball_r:ClearAndSetPoint("bottomright", self.baseframe, "topright", x, y)
+		self.baseframe.cabecalho.ball_r:ClearAllPoints()
+		self.baseframe.cabecalho.ball_r:SetPoint("bottomright", self.baseframe, "topright", x, y)
 
 		--> tex coords
 		self.baseframe.cabecalho.top_bg:SetTexCoord(unpack(COORDS_TOP_BACKGROUND))
@@ -7160,10 +7184,12 @@ function _detalhes:ToolbarSide(side, only_update_anchors)
 		self.baseframe.UPFrame:SetPoint("left", self.baseframe.cabecalho.ball, "right", 0, -53)
 		self.baseframe.UPFrame:SetPoint("right", self.baseframe.cabecalho.ball_r, "left", 0, -53)
 
-		self.baseframe.UPFrameConnect:ClearAndSetPoint("bottomleft", self.baseframe, "topleft", 0, -1)
+		self.baseframe.UPFrameConnect:ClearAllPoints()
+		self.baseframe.UPFrameConnect:SetPoint("bottomleft", self.baseframe, "topleft", 0, -1)
 		self.baseframe.UPFrameConnect:SetPoint("bottomright", self.baseframe, "topright", 0, -1)
 
-		self.baseframe.UPFrameLeftPart:ClearAndSetPoint("bottomleft", self.baseframe, "topleft", 0, 0)
+		self.baseframe.UPFrameLeftPart:ClearAllPoints()
+		self.baseframe.UPFrameLeftPart:SetPoint("bottomleft", self.baseframe, "topleft", 0, 0)
 
 
 	else --> bottom
@@ -7178,19 +7204,22 @@ function _detalhes:ToolbarSide(side, only_update_anchors)
 		--> ball point
 		local _x, _y = unpack(skin.icon_point_anchor_bottom)
 		_x = _x +(anchor_mod)
-		self.baseframe.cabecalho.ball_point:ClearAndSetPoint("topleft", self.baseframe, "bottomleft", _x, _y + y)
+		self.baseframe.cabecalho.ball_point:ClearAllPoints()
+		self.baseframe.cabecalho.ball_point:SetPoint("topleft", self.baseframe, "bottomleft", _x, _y + y)
 
 		--> ball
 		local _x, _y = unpack(skin.left_corner_anchor_bottom)
 		_x = _x +(anchor_mod)
-		self.baseframe.cabecalho.ball:ClearAndSetPoint("topleft", self.baseframe, "bottomleft", _x, _y + y)
+		self.baseframe.cabecalho.ball:ClearAllPoints()
+		self.baseframe.cabecalho.ball:SetPoint("topleft", self.baseframe, "bottomleft", _x, _y + y)
 		local l, r, t, b = unpack(COORDS_LEFT_BALL)
 		self.baseframe.cabecalho.ball:SetTexCoord(l, r, b, t)
 
 		--> ball r
 		local _x, _y = unpack(skin.right_corner_anchor_bottom)
 		_x = _x +((anchor_mod) * -1)
-		self.baseframe.cabecalho.ball_r:ClearAndSetPoint("topright", self.baseframe, "bottomright", _x, _y + y)
+		self.baseframe.cabecalho.ball_r:ClearAllPoints()
+		self.baseframe.cabecalho.ball_r:SetPoint("topright", self.baseframe, "bottomright", _x, _y + y)
 		local l, r, t, b = unpack(COORDS_RIGHT_BALL)
 		self.baseframe.cabecalho.ball_r:SetTexCoord(l, r, b, t)
 
@@ -7204,10 +7233,12 @@ function _detalhes:ToolbarSide(side, only_update_anchors)
 		self.baseframe.UPFrame:SetPoint("left", self.baseframe.cabecalho.ball, "right", 0, 53)
 		self.baseframe.UPFrame:SetPoint("right", self.baseframe.cabecalho.ball_r, "left", 0, 53)
 
-		self.baseframe.UPFrameConnect:ClearAndSetPoint("topleft", self.baseframe, "bottomleft", 0, 1)
+		self.baseframe.UPFrameConnect:ClearAllPoints()
+		self.baseframe.UPFrameConnect:SetPoint("topleft", self.baseframe, "bottomleft", 0, 1)
 		self.baseframe.UPFrameConnect:SetPoint("topright", self.baseframe, "bottomright", 0, 1)
 
-		self.baseframe.UPFrameLeftPart:ClearAndSetPoint("topleft", self.baseframe, "bottomleft", 0, 0)
+		self.baseframe.UPFrameLeftPart:ClearAllPoints()
+		self.baseframe.UPFrameLeftPart:SetPoint("topleft", self.baseframe, "bottomleft", 0, 0)
 
 	end
 
@@ -7470,7 +7501,8 @@ function _detalhes:ShowSideBars(instancia)
 			self.baseframe.barra_fundo:Show()
 			local l, r, t, b = unpack(COORDS_BOTTOM_SIDE_BAR)
 			self.baseframe.barra_fundo:SetTexCoord(l, r, b, t)
-			self.baseframe.barra_fundo:ClearAndSetPoint("bottomleft", self.baseframe, "topleft", 0, -6)
+			self.baseframe.barra_fundo:ClearAllPoints()
+			self.baseframe.barra_fundo:SetPoint("bottomleft", self.baseframe, "topleft", 0, -6)
 			self.baseframe.barra_fundo:SetPoint("bottomright", self.baseframe, "topright", -1, -6)
 		else
 			self.baseframe.barra_fundo:Hide()
@@ -7484,11 +7516,13 @@ function _detalhes:ShowSideBars(instancia)
 		if(self.toolbar_side == 2) then --tooltbar on bottom
 			local l, r, t, b = unpack(COORDS_BOTTOM_SIDE_BAR)
 			self.baseframe.barra_fundo:SetTexCoord(l, r, b, t)
-			self.baseframe.barra_fundo:ClearAndSetPoint("bottomleft", self.baseframe, "topleft", 0, -6)
+			self.baseframe.barra_fundo:ClearAllPoints()
+			self.baseframe.barra_fundo:SetPoint("bottomleft", self.baseframe, "topleft", 0, -6)
 			self.baseframe.barra_fundo:SetPoint("bottomright", self.baseframe, "topright", -1, -6)
 		else --tooltbar on top
 			self.baseframe.barra_fundo:SetTexCoord(unpack(COORDS_BOTTOM_SIDE_BAR))
-			self.baseframe.barra_fundo:ClearAndSetPoint("bottomleft", self.baseframe, "bottomleft", 0, -56)
+			self.baseframe.barra_fundo:ClearAllPoints()
+			self.baseframe.barra_fundo:SetPoint("bottomleft", self.baseframe, "bottomleft", 0, -56)
 			self.baseframe.barra_fundo:SetPoint("bottomright", self.baseframe, "bottomright", -1, -56)
 		end
 	end

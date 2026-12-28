@@ -200,7 +200,8 @@ do
 		all_switch.instance = self
 		GameTooltip:Hide()
 		GameCooltip:Hide()
-		all_switch:ClearAndSetPoint ("BOTTOM", self.baseframe.UPFrame, "TOP", 4)
+		all_switch:ClearAllPoints()
+		all_switch:SetPoint ("BOTTOM", self.baseframe.UPFrame, "TOP", 4)
 
 		all_switch:Show()
 
@@ -240,7 +241,8 @@ do
 		all_switch.last_up = GetTime()
 
 		hover_over_texture:SetSize (130, 18)
-		hover_over_texture:ClearAndSetPoint ("TOPLEFT", self, "TOPLEFT", -2, 1)
+		hover_over_texture:ClearAllPoints()
+		hover_over_texture:SetPoint ("TOPLEFT", self, "TOPLEFT", -2, 1)
 		hover_over_texture:Show()
 		--self.texture:SetSize (icon_size+1, icon_size+1)
 	end
@@ -1266,7 +1268,8 @@ local onenter = function (self)
 	--self.button1_icon:SetBlendMode ("ADD")
 
 	DetailsSwitchPanel.hover_over_texture:SetSize (self:GetWidth(), self:GetHeight()) --size of button
-	DetailsSwitchPanel.hover_over_texture:ClearAndSetPoint ("TOPLEFT", self, "TOPLEFT", -18, 1)
+	DetailsSwitchPanel.hover_over_texture:ClearAllPoints()
+	DetailsSwitchPanel.hover_over_texture:SetPoint ("TOPLEFT", self, "TOPLEFT", -18, 1)
 	DetailsSwitchPanel.hover_over_texture:SetPoint ("BOTTOMRIGHT", self, "BOTTOMRIGHT", 8, -1)
 	DetailsSwitchPanel.hover_over_texture:Show()
 

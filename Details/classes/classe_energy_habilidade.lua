@@ -26,3 +26,11 @@ function habilidade_energy:Add(serial, nome, flag, amount, who_nome, powertype)
 	self.total = self.total + amount
 	self.targets[nome] = (self.targets[nome] or 0) + amount
 end
+
+function habilidade_energy:Merge(spell)
+	self.counter = self.counter + spell.counter
+	self.total = self.total + spell.total
+	for name, amount in pairs(spell.targets) do
+		self.targets[name] = (self.targets[name] or 0) + amount
+	end
+end

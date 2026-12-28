@@ -10,10 +10,18 @@ local _UnitGUID = UnitGUID
 
 do
 	local unknown_class_coords = {0.75, 1, 0.75, 1}
+	local default_color = {1, 1, 1, 1}
+
+	local function matchesClass(actor, spec)
+		local class = _detalhes.SpecIDToClass[spec]
+		return class and (class == actor.classe or not DetailsFramework.ClassSpecs[actor.classe])
+	end
 
 	-- shared helper: apply a discovered spec to an actor and trigger refreshes
 	local function applySpec(Actor, container, spec)
-		_detalhes.cached_specs[Actor.serial] = spec
+		if Actor.serial then
+			_detalhes.cached_specs[Actor.serial] = spec
+		end
 		Actor.spec = spec
 		Actor.classe = _detalhes.SpecIDToClass[spec] or Actor.classe
 		if container then
@@ -66,7 +74,7 @@ do
 					local actor = container._ActorTable[index]
 					if actor.classe ~= "UNGROUPPLAYER" then
 						local left, right, top, bottom = _unpack(_detalhes.class_coords[actor.classe] or unknown_class_coords)
-						local r, g, b = _unpack(_detalhes.class_colors[actor.classe])
+						local r, g, b = _unpack(_detalhes.class_colors[actor.classe] or default_color)
 						return actor.classe, left, right, top, bottom, r or 1, g or 1, b or 1
 					end
 				end
@@ -74,8 +82,8 @@ do
 
 			return "UNKNOW", 0.75, 1, 0.75, 1, 1, 1, 1, 1
 		else
-			local left, right, top, bottom = _unpack(_detalhes.class_coords[class])
-			local r, g, b = _unpack(_detalhes.class_colors[class])
+			local left, right, top, bottom = _unpack(_detalhes.class_coords[class] or unknown_class_coords)
+			local r, g, b = _unpack(_detalhes.class_colors[class] or default_color)
 			return class, left, right, top, bottom, r or 1, g or 1, b or 1
 		end
 	end
@@ -88,7 +96,7 @@ do
 		NONE = {0, 50/512, 110/512, 150/512},
 	}
 	function _detalhes:GetRoleIcon(role)
-		return [[Interface\AddOns\Details\images\icons2]], _unpack(roles[role])
+		return [[Interface\AddOns\Details\images\icons2]], _unpack(roles[role] or roles.NONE)
 	end
 
 	function _detalhes:GetClassIcon(class)
@@ -110,12 +118,12 @@ do
 		elseif c == "PET" then
 			return [[Interface\AddOns\Details\images\classes_small]], 0.25, 0.49609375, 0.75, 1
 		else
-			return [[Interface\AddOns\Details\images\classes_small]], _unpack(_detalhes.class_coords[c])
+			return [[Interface\AddOns\Details\images\classes_small]], _unpack(_detalhes.class_coords[c] or unknown_class_coords)
 		end
 	end
 
 	function _detalhes:GetSpecIcon(spec, useAlpha)
-		if spec then
+		if _detalhes.class_specs_coords[spec] then
 			if useAlpha then
 				return [[Interface\AddOns\Details\images\spec_icons_normal_alpha]], _unpack(_detalhes.class_specs_coords[spec])
 			else
@@ -124,7 +132,6 @@ do
 		end
 	end
 
-	local default_color = {1, 1, 1, 1}
 	function _detalhes:GetClassColor(class)
 		if self.classe then
 			return _unpack(_detalhes.class_colors[self.classe] or default_color)
@@ -144,18 +151,18 @@ do
 		local L, R, T, B
 
 		local playerObject = segment(1, playerName)
-		if not playerObject or not playerObject.spec then
-			playerObject = segment(2, playerName)
+		if not playerObject or not _detalhes.class_specs_coords[playerObject.spec] then
+			playerObject = segment(2, playerName) or playerObject
 		end
 
 		if playerObject then
 			local spec = playerObject.spec
-			if spec then
+			if _detalhes.class_specs_coords[spec] then
 				texture = [[Interface\AddOns\Details\images\spec_icons_normal]]
 				L, R, T, B = _unpack(_detalhes.class_specs_coords[spec])
 			else
 				texture = [[Interface\AddOns\Details\images\classes_small]]
-				L, R, T, B = _unpack(_detalhes.class_coords[playerObject.classe or "UNKNOW"])
+				L, R, T, B = _unpack(_detalhes.class_coords[playerObject.classe] or unknown_class_coords)
 			end
 		else
 			texture = [[Interface\AddOns\Details\images\classes_small]]
@@ -209,7 +216,10 @@ do
 --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
 	function _detalhes:GetSpecByGUID(unitSerial)
-		return _detalhes.cached_specs[unitSerial]
+		local spec = _detalhes.cached_specs[unitSerial]
+		if _detalhes.SpecIDToClass[spec] then
+			return spec
+		end
 	end
 
 	-- try get the spec from actor name
@@ -217,7 +227,7 @@ do
 		if not name then return end
 		local guid = _UnitGUID(name)
 		if guid then
-			local spec = _detalhes.cached_specs[guid]
+			local spec = _detalhes:GetSpecByGUID(guid)
 			if spec then
 				return spec
 			end
@@ -235,7 +245,7 @@ do
 	local function searchSpellsForSpec(spellTable, Actor, container, SpecSpellList)
 		for spellid, _ in _pairs(spellTable) do
 			local spec = SpecSpellList[spellid]
-			if spec then
+			if spec and matchesClass(Actor, spec) then
 				return applySpec(Actor, container, spec)
 			end
 		end
@@ -259,7 +269,7 @@ do
 
 		--> get from the spec cache
 		local spec = _detalhes.cached_specs[Actor.serial]
-		if spec then
+		if spec and matchesClass(Actor, spec) then
 			return applySpec(Actor, container, spec)
 		end
 
@@ -267,7 +277,8 @@ do
 		if misc_actor and misc_actor.spell_cast then
 			local result = searchSpellsForSpec(misc_actor.spell_cast, Actor, container, SpecSpellList)
 			if result then return result end
-		elseif Actor.spells then
+		end
+		if Actor.spells then
 			local result = searchSpellsForSpec(Actor.spells._ActorTable, Actor, container, SpecSpellList)
 			if result then return result end
 		end
@@ -287,7 +298,7 @@ do
 
 		if not Actor.nome then return end
 		spec = _detalhes:GetSpec(Actor.nome)
-		if spec then
+		if spec and matchesClass(Actor, spec) then
 			Actor.need_refresh = true
 			return applySpec(Actor, container, spec)
 		end
@@ -338,7 +349,7 @@ end
 function _detalhes:AddClassOrSpecIcon(playerName, class, spec, iconSize, useAlphaIcons)
 	local size = iconSize or 16
 
-	if spec then
+	if _detalhes.class_specs_coords[spec] then
 		local specString = ""
 		local L, R, T, B = _unpack(_detalhes.class_specs_coords[spec])
 		if L then
@@ -351,7 +362,7 @@ function _detalhes:AddClassOrSpecIcon(playerName, class, spec, iconSize, useAlph
 		end
 	end
 
-	if class then
+	if _detalhes.class_coords[class] then
 		local classString = ""
 		local L, R, T, B = _unpack(_detalhes.class_coords[class])
 		if L then

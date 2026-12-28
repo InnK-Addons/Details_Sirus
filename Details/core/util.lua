@@ -513,7 +513,7 @@ function _detalhes:IsGroupInCombat()
 			end
 		end
 	elseif _IsInGroup() then
-		for i = 1, GetNumPartyMembers() do
+		for i = 1, GetNumSubgroupMembers() do
 			if _UnitAffectingCombat("party"..i) then
 				return true
 			end

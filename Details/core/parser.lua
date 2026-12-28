@@ -31,10 +31,8 @@ local _ipairs = ipairs --lua local
 local _pairs = pairs --lua local
 local _type = type --lua local
 local _table_wipe = table.wipe --lua local
-local _tonumber = tonumber
 local _table_deepcopy = table_deepcopy
 local _GetSpellLink = GetSpellLink
-local _GetInstanceDifficulty = GetInstanceDifficulty
 
 local _GetSpellInfo = _detalhes.getspellinfo --details api
 local parser = _detalhes.parser --details local
@@ -122,15 +120,17 @@ local COBJECT_TYPE_PLAYER		= COMBATLOG_OBJECT_TYPE_PLAYER
 local COBJECT_TYPE_NPC			= COMBATLOG_OBJECT_TYPE_NPC
 local COBJECT_CONTROL_PLAYER	= COMBATLOG_OBJECT_CONTROL_PLAYER
 
---> raid target flag constants cached locally (avoids global lookups per damage event)
-local RAIDTARGET8 = COMBATLOG_OBJECT_RAIDTARGET8
-local RAIDTARGET7 = COMBATLOG_OBJECT_RAIDTARGET7
-local RAIDTARGET6 = COMBATLOG_OBJECT_RAIDTARGET6
-local RAIDTARGET5 = COMBATLOG_OBJECT_RAIDTARGET5
-local RAIDTARGET4 = COMBATLOG_OBJECT_RAIDTARGET4
-local RAIDTARGET3 = COMBATLOG_OBJECT_RAIDTARGET3
-local RAIDTARGET2 = COMBATLOG_OBJECT_RAIDTARGET2
-local RAIDTARGET1 = COMBATLOG_OBJECT_RAIDTARGET1
+-- Reborn sends raid markers separately from the unit affiliation flags.
+local raidTargets = {
+	[COMBATLOG_OBJECT_RAIDTARGET1] = "star",
+	[COMBATLOG_OBJECT_RAIDTARGET2] = "circle",
+	[COMBATLOG_OBJECT_RAIDTARGET3] = "diamond",
+	[COMBATLOG_OBJECT_RAIDTARGET4] = "triangle",
+	[COMBATLOG_OBJECT_RAIDTARGET5] = "moon",
+	[COMBATLOG_OBJECT_RAIDTARGET6] = "square",
+	[COMBATLOG_OBJECT_RAIDTARGET7] = "cross",
+	[COMBATLOG_OBJECT_RAIDTARGET8] = "skull",
+}
 
 local ENVIRONMENTAL_FALLING_NAME	= Loc["STRING_ENVIRONMENTAL_FALLING"]
 local ENVIRONMENTAL_DROWNING_NAME	= Loc["STRING_ENVIRONMENTAL_DROWNING"]
@@ -213,13 +213,13 @@ local buffs_to_other_players = {
 	--> DAMAGE 	serach key: ~damage											|
 -----------------------------------------------------------------------------------------------------------------------------------------
 
-function parser:swing(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, amount, overkill, school, resisted, blocked, absorbed, critical, glacing, crushing)
+function parser.swing(destRaidFlags, token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, amount, overkill, school, resisted, blocked, absorbed, critical, glacing, crushing)
 	-- print(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, amount, overkill, school, resisted, blocked, absorbed, critical, glacing, crushing)
-	return parser:spell_dmg(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, 1, "Corpo-a-Corpo", 00000001, amount, overkill, school, resisted, blocked, absorbed, critical, glacing, crushing) --> localize-me
+	return parser.spell_dmg(destRaidFlags, token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, 1, "Corpo-a-Corpo", 00000001, amount, overkill, school, resisted, blocked, absorbed, critical, glacing, crushing) --> localize-me
 end
 
-function parser:range(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, spelltype, amount, overkill, school, resisted, blocked, absorbed, critical, glacing, crushing)
-	return parser:spell_dmg(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, spelltype, amount, overkill, school, resisted, blocked, absorbed, critical, glacing, crushing) --> localize-me
+function parser.range(destRaidFlags, token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, spelltype, amount, overkill, school, resisted, blocked, absorbed, critical, glacing, crushing)
+	return parser.spell_dmg(destRaidFlags, token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, spelltype, amount, overkill, school, resisted, blocked, absorbed, critical, glacing, crushing) --> localize-me
 end
 
 local function recentDeath(time, name)
@@ -315,14 +315,12 @@ local function check_boss(npcID)
 
 	local bossIndex = bossIDs[npcID]
 	if bossIndex then
-		local _, _, _, _, maxPlayers = GetInstanceInfo()
-		local difficulty = _GetInstanceDifficulty()
+		local _, _, difficulty, _, maxPlayers = _GetInstanceInfo()
 		_detalhes.parser_functions:ENCOUNTER_START(_detalhes:GetBossEncounter(mapID, bossIndex), _detalhes:GetBossName(mapID, bossIndex), difficulty, maxPlayers)
 	end
 end
 -- local ticker = 1
-local mark
-function parser:spell_dmg(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, spelltype, amount, overkill, school, resisted, blocked, absorbed, critical, glacing, crushing)
+function parser.spell_dmg(destRaidFlags, token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, spelltype, amount, overkill, school, resisted, blocked, absorbed, critical, glacing, crushing)
 ------------------------------------------------------------------------------------------------
 
 	if not alvo_name then
@@ -381,7 +379,7 @@ function parser:spell_dmg(token, time, who_serial, who_name, who_flags, alvo_ser
 			spelltype = reflection.spelltype
 			--> data of the aura that caused the reflection
 
-			return parser:spell_dmg(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, spelltype, amount, -1, nil, nil, nil, nil, false, false, false)
+			return parser.spell_dmg(destRaidFlags, token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, spelltype, amount, -1, nil, nil, nil, nil, false, false, false)
 		else
 			--> saving information about this damage because it may occurred before a reflect event
 			reflection_damage[who_serial] = reflection_damage[who_serial] or {}
@@ -402,8 +400,7 @@ function parser:spell_dmg(token, time, who_serial, who_name, who_flags, alvo_ser
 	--target
 	local npcId = npcid_cache[alvo_serial]
 	if not npcId then
-		-- npcId = _tonumber(_select(6, _strsplit("-", alvo_serial)) or 0)
-		npcId = _tonumber(_sub(alvo_serial, 8, 12), 16) or 0
+		npcId = _detalhes:GetNpcIdFromGuid(alvo_serial)
 		npcid_cache[alvo_serial] = npcId
 	end
 
@@ -416,7 +413,7 @@ function parser:spell_dmg(token, time, who_serial, who_name, who_flags, alvo_ser
 	local targetId = npcId
 	npcId = npcid_cache[who_serial]
 	if not npcId then
-		npcId = _tonumber(_sub(who_serial, 8, 12), 16) or 0
+		npcId = _detalhes:GetNpcIdFromGuid(who_serial)
 		npcid_cache[who_serial] = npcId
 	end
 	if ignored_npcids[npcId] then
@@ -441,11 +438,6 @@ function parser:spell_dmg(token, time, who_serial, who_name, who_flags, alvo_ser
 	end
 	
 	
-	local protection, protectionAmount
-	if absorbed and absorbed > 0 then
-		protection, protectionAmount = parser:heal_absorb(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, absorbed, school or spelltype, spellid, amount, overkill)
-	end
-
 	------------------------------------------------------------------------------------------------
 	--> check if need start an combat
 			-- 	print(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, spelltype, amount, overkill, school, resisted, blocked, absorbed, critical, glacing, crushing)
@@ -518,6 +510,15 @@ function parser:spell_dmg(token, time, who_serial, who_name, who_flags, alvo_ser
 					end
 			end
 		end
+	end
+
+	-- After a segment ends the containers still point to its history entry.
+	-- Only credit a hit and its shields once an eligible pull has opened a segment.
+	if not _in_combat then return end
+
+	local protection, protectionAmount
+	if absorbed and absorbed > 0 then
+		protection, protectionAmount = parser:heal_absorb(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, absorbed, school or spelltype, spellid, amount, overkill)
 	end
 
 	_current_damage_container.need_refresh = true
@@ -596,7 +597,10 @@ function parser:spell_dmg(token, time, who_serial, who_name, who_flags, alvo_ser
 	------------------------------------------------------------------------------------------------
 	--> group checks and avoidance
 
-	if absorbed then amount = absorbed + (amount or 0) end
+	if absorbed and absorbed > 0 then
+		amount = absorbed + (amount or 0)
+		este_jogador.totalabsorbed = este_jogador.totalabsorbed + absorbed
+	end
 	local logAmount = amount
 	if overkill and overkill > 0 then
 		logAmount = math.max(0, amount - overkill)
@@ -714,27 +718,7 @@ function parser:spell_dmg(token, time, who_serial, who_name, who_flags, alvo_ser
 		-- print(alvo_flags, 724)
 		--> raid targets
 		este_jogador.raid_targets = este_jogador.raid_targets or {}
-		if _bit_band(alvo_flags, 0x0FF00000) == 0 then
-			mark = nil
-		elseif _bit_band(alvo_flags, RAIDTARGET8) > 0 then
-            mark = "skull"
-        elseif _bit_band(alvo_flags, RAIDTARGET7) > 0 then
-            mark = "cross"
-        elseif _bit_band(alvo_flags, RAIDTARGET6) > 0 then
-            mark = "square"
-        elseif _bit_band(alvo_flags, RAIDTARGET5) > 0 then
-            mark = "moon"
-        elseif _bit_band(alvo_flags, RAIDTARGET4) > 0 then
-            mark = "triangle"
-        elseif _bit_band(alvo_flags, RAIDTARGET3) > 0 then
-            mark = "diamond"
-        elseif _bit_band(alvo_flags, RAIDTARGET2) > 0 then
-            mark = "circle"
-        elseif _bit_band(alvo_flags, RAIDTARGET1) > 0 then
-            mark = "star"
-		else
-			mark = nil
-        end
+		local mark = raidTargets[destRaidFlags]
 		if mark then
 			este_jogador.raid_targets [mark] = (este_jogador.raid_targets [mark] or 0) + amount
 		end
@@ -762,18 +746,17 @@ function parser:spell_dmg(token, time, who_serial, who_name, who_flags, alvo_ser
 		-- 
 		return spell_damage_func(spell, alvo_serial, alvo_name, alvo_flags, amount, who_name, resisted, blocked, absorbed, critical, glacing, token)
 end
-	--function parser:swingmissed(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, missType, amountMissed)
-function parser:swingmissed(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, missType, amountMissed) --, amountMissed, arg1
-	return parser:missed(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, 1, "Corpo-a-Corpo", 00000001, missType, amountMissed) --, amountMissed, arg1
+function parser.swingmissed(destRaidFlags, token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, missType, isOffHand, amountMissed)
+	return parser.missed(destRaidFlags, token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, 1, "Corpo-a-Corpo", 00000001, missType, isOffHand, amountMissed)
 end
 
-function parser:rangemissed(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, spelltype, missType, amountMissed) --, amountMissed, arg1
-	return parser:missed(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, spelltype, missType, amountMissed) --, amountMissed, arg1
+function parser.rangemissed(destRaidFlags, token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, spelltype, missType, isOffHand, amountMissed)
+	return parser.missed(destRaidFlags, token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, spelltype, missType, isOffHand, amountMissed)
 end
 
 	-- ~miss
 	-- local indexformurzik = 1
-function parser:missed(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, spelltype, missType, amountMissed, arg1, arg2, arg3)
+function parser.missed(destRaidFlags, token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, spelltype, missType, isOffHand, amountMissed)
 
 	------------------------------------------------------------------------------------------------
 	--> early checks and fixes
@@ -790,6 +773,16 @@ function parser:missed(token, time, who_serial, who_name, who_flags, alvo_serial
 			who_flags = 0xa48
 			who_serial = ""
 		end
+
+	if missType == "ABSORB" then
+		if type(amountMissed) ~= "number" or amountMissed <= 0 then return end
+		if _detalhes.SirusCustom.MurazondDmgSkip and alvo_name == "Мурозонд" then
+			return
+		end
+		return parser.spell_dmg(destRaidFlags, token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, spelltype, 0, -1, spelltype, nil, nil, amountMissed, false, false, false)
+	end
+
+	if not _in_combat then return end
 
 	------------------------------------------------------------------------------------------------
 	--> get actors
@@ -812,16 +805,9 @@ function parser:missed(token, time, who_serial, who_name, who_flags, alvo_serial
 
 		este_jogador.last_event = _tempo
 
-	if missType == "ABSORB" then
-		if type(amountMissed) ~= "number" or amountMissed <= 0 then return end
-		este_jogador.totalabsorbed = este_jogador.totalabsorbed + amountMissed
-		if _detalhes.SirusCustom.MurazondDmgSkip and alvo_name == "Мурозонд" then
-			return
-		end
-		return parser:spell_dmg(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, spelltype, 0, -1, spelltype, nil, nil, amountMissed, false, false, false)
 		--> It is non deterministic whether the 'SPELL_DAMAGE' or the 'SPELL_MISSED' log appears first. We handle both cases.
 		--> spell reflection
-	elseif missType == "REFLECT" and reflection_auras[alvo_serial] then
+	if missType == "REFLECT" and reflection_auras[alvo_serial] then
 		--> a reflect event and we have the reflecting aura data
 		if reflection_damage[who_serial] and reflection_damage[who_serial][spellid] and time - reflection_damage[who_serial][spellid].time > 3.5 and (not reflection_debuffs[who_serial] or (reflection_debuffs[who_serial] and not reflection_debuffs[who_serial][spellid])) then
 			--> here we check if we have to filter old damage data
@@ -857,7 +843,7 @@ function parser:missed(token, time, who_serial, who_name, who_flags, alvo_serial
 				--> this is so bad at clearing, there should be a better way of handling this
 				reflection_damage[who_serial] = nil
 			end
-			return parser:spell_dmg(token, time, alvo_serial, alvo_name, alvo_flags, who_serial, who_name, who_flags, spellid, spellname, spelltype, amount, -1, nil, nil, nil, nil, false, false, false)
+			return parser.spell_dmg(nil, token, time, alvo_serial, alvo_name, alvo_flags, who_serial, who_name, who_flags, spellid, spellname, spelltype, amount, -1, nil, nil, nil, nil, false, false, false)
 		else
 			--> otherwise write out information used in the 'SPELL_DAMAGE' event
 				--> saving information about this reflect because it occurred before the damage event
@@ -889,7 +875,7 @@ end
 	-----------------------------------------------------------------------------------------------------------------------------------------
 		--> SUMMON 	serach key: ~summon										|
 	-----------------------------------------------------------------------------------------------------------------------------------------
-function parser:summon(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellName)
+function parser:summon(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellName, spellSchool, retries)
 
 	--[[statistics]]-- _detalhes.statistics.pets_summons = _detalhes.statistics.pets_summons + 1
 
@@ -918,11 +904,14 @@ function parser:summon(token, time, who_serial, who_name, who_flags, alvo_serial
 	end
 
 	--> pet summoned another pet, but the pet was summoned first
-	if _bit_band(who_flags, OBJECT_TYPE_PETS) ~= 0 then
-		local mobid = tonumber(alvo_serial:sub(3+6,3+9),16)
+	if who_flags and _bit_band(who_flags, OBJECT_TYPE_PETS) ~= 0 then
+		local mobid = _detalhes:GetNpcIdFromGuid(alvo_serial)
 		if sub_pet_ids[mobid] then
-			C_Timer:After(0.1, function()
-				parser:summon(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellName)
+			-- A missing totem summon must not leave a permanent retry loop.
+			retries = retries or 0
+			if retries >= 10 then return end
+			C_Timer.After(0.1, function()
+				parser:summon(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellName, spellSchool, retries + 1)
 			end)
 			return
 		end
@@ -945,22 +934,18 @@ function parser:heal(token, time, who_serial, who_name, who_flags, alvo_serial, 
 ------------------------------------------------------------------------------------------------
 --> early checks and fixes
 
-	if (not _in_combat and _detalhes.SirusCustom.EnterInCombatWhenHeal and who_flags and _bit_band(who_flags, AFFILIATION_GROUP) ~= 0) then
-		if _detalhes.last_combat_time + 30 < _tempo then
-			_detalhes:StartCombat(who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags) -- test func
+	if not alvo_name then return end
+	if not _in_combat then
+		if not _detalhes.SirusCustom.EnterInCombatWhenHeal or not who_flags
+			or _bit_band(who_flags, AFFILIATION_GROUP) == 0 or _detalhes.last_combat_time + 30 >= _tempo then
 			return
 		end
+		_detalhes:StartCombat(who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags)
+		if not _in_combat then return end
 	end
 
-	--> no name, use spellname
-	if(not who_name) then
-		--who_name = "[*] " ..(spellname or "--unknown spell--")
+	if not who_name then
 		who_name = "[*] "..spellname
-	end
-
-	--> no target, just ignore
-	if(not alvo_name) then
-		return
 	end
 
 	if(is_using_spellId_override) then
@@ -968,14 +953,9 @@ function parser:heal(token, time, who_serial, who_name, who_flags, alvo_serial, 
 	end
 
 	--[[statistics]]-- _detalhes.statistics.heal_calls = _detalhes.statistics.heal_calls + 1
-	local cura_efetiva = absorbed
-	if(is_shield) then
-		--> o shield ja passa o numero exato da cura e o overheal
-		cura_efetiva = amount
-	else
-		--cura_efetiva = absorbed + amount - overhealing
-		cura_efetiva = cura_efetiva + amount - overhealing
-	end
+	overhealing = overhealing or 0
+	absorbed = absorbed or 0
+	local cura_efetiva = is_shield and amount or (amount - overhealing + absorbed)
 
 	_current_heal_container.need_refresh = true
 
@@ -1135,11 +1115,10 @@ end
 -----------------------------------------------------------------------------------------------------------------------------------------
 
 local function record_buff_uptime(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, in_out)
+	if not _in_combat then return end
 	if _detalhes.SirusCustom.WriteAllAuras then
-		if _in_combat then
-			parser:add_buff_uptime(token, time, alvo_serial, alvo_name, alvo_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, in_out)
-		end
-	elseif who_name == alvo_name and raid_members_cache[who_serial] and _in_combat then
+		parser:add_buff_uptime(token, time, alvo_serial, alvo_name, alvo_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, in_out)
+	elseif who_name == alvo_name and raid_members_cache[who_serial] then
 		parser:add_buff_uptime(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, in_out)
 	elseif (container_pets[who_serial] and container_pets[who_serial][2] == alvo_serial) or buffs_to_other_players[spellid] then
 		parser:add_buff_uptime(token, time, alvo_serial, alvo_name, alvo_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, in_out)
@@ -1575,113 +1554,60 @@ local SPELL_POWER_RUNIC_POWER = SPELL_POWER_RUNIC_POWER
 local energy_types = {
 	[SPELL_POWER_MANA] = true,
 	[SPELL_POWER_RAGE] = true,
+	[SPELL_POWER_FOCUS] = true,
+	[SPELL_POWER_CHI] = true,
 	[SPELL_POWER_ENERGY] = true,
 	[SPELL_POWER_RUNIC_POWER] = true,
 }
 
+local function energy_actor(serial, name, flags)
+	local actor = energy_cache[serial]
+	if actor then
+		return actor, nil, actor.nome
+	end
+	local owner
+	actor, owner, name = _current_energy_container:PegarCombatente(serial, name, flags, true)
+	if not owner and serial and serial ~= "" and serial ~= "0x0000000000000000" then
+		energy_cache[serial] = actor
+	end
+	return actor, owner, name
+end
+
 	-- ~energy ~resource
 function parser:energize(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, spelltype, amount, powertype)
-
-------------------------------------------------------------------------------------------------
---> early checks and fixes
-
-	--print(who_name, alvo_name, spellid, spellname, spelltype, amount, powertype)
-
-	if(not who_name) then
+	if not _in_combat or not alvo_name or not energy_types[powertype] or not amount or amount <= 0 then
+		return
+	end
+	if not who_name then
 		who_name = "[*] "..spellname
-	elseif(not alvo_name) then
-		return
 	end
-
-------------------------------------------------------------------------------------------------
---> check if is energy or resource
-
-	--> check if is valid
-	if(not energy_types[powertype]) then
-		return
-	end
-
-	--[[statistics]]-- _detalhes.statistics.energy_calls = _detalhes.statistics.energy_calls + 1
 
 	_current_energy_container.need_refresh = true
+	local actor, owner, sourceName = energy_actor(who_serial, who_name, who_flags)
+	local target, _, targetName = energy_actor(alvo_serial, alvo_name, alvo_flags)
+	actor.last_event = _tempo
+	target.last_event = _tempo
 
---print(who_name, spellid, spellname, spelltype, amount, powertype, p6, p7) powertype = 0 p6 = 17
---4/27 13:45:54.903  SPELL_ENERGIZE,
---Player-3208-0A085522,"Licelystiri-Nemesis",0x511,0x0,
---Player-3208-0A085522,"Licelystiri-Nemesis",0x511,0x0,
---162243,"Demon's Bite",0x1,Player-3208-0A085522,0000000000000000,233158,242700,3555,662,17,70,100,0,1030.46,3134.93,660,28,0,17,100
+	local sourceData = actor:GetPowerData(powertype, true)
+	local targetData = target:GetPowerData(powertype, true)
+	sourceData.targets[targetName] = (sourceData.targets[targetName] or 0) + amount
+	sourceData.total = sourceData.total + amount
+	targetData.received = targetData.received + amount
 
-------------------------------------------------------------------------------------------------
---> get actors
-
-	--> main actor
-	local este_jogador, meu_dono = energy_cache[who_name]
-	if(not este_jogador) then --> pode ser um desconhecido ou um pet
-		este_jogador, meu_dono, who_name = _current_energy_container:PegarCombatente(who_serial, who_name, who_flags, true)
-		este_jogador.powertype = powertype
-		if(meu_dono) then
-			meu_dono.powertype = powertype
-		end
-		if(not meu_dono) then --> se n�o for um pet, adicionar no cache
-			energy_cache[who_name] = este_jogador
-		end
+	if owner then
+		owner.last_event = _tempo
+		local ownerData = owner:GetPowerData(powertype, true)
+		ownerData.total = ownerData.total + amount
+		ownerData.targets[targetName] = (ownerData.targets[targetName] or 0) + amount
 	end
 
-	--> target
-	local jogador_alvo, alvo_dono = energy_cache[alvo_name]
-	if(not jogador_alvo) then
-		jogador_alvo, alvo_dono, alvo_name = _current_energy_container:PegarCombatente(alvo_serial, alvo_name, alvo_flags, true)
-		jogador_alvo.powertype = powertype
-		if(alvo_dono) then
-			alvo_dono.powertype = powertype
-		end
-		if(not alvo_dono) then
-			energy_cache[alvo_name] = jogador_alvo
-		end
+	_current_total[3][powertype] = (_current_total[3][powertype] or 0) + amount
+	if (owner or actor).grupo then
+		_current_gtotal[3][powertype] = (_current_gtotal[3][powertype] or 0) + amount
 	end
 
-	if(jogador_alvo.powertype ~= este_jogador.powertype) then
-		--print("error: different power types: who -> ", este_jogador.powertype, " target -> ", jogador_alvo.powertype)
-		return
-	end
-
-	este_jogador.last_event = _tempo
-
-------------------------------------------------------------------------------------------------
---> amount add
-
-	--amount = amount - overpower
-
-	--> add to targets
-	este_jogador.targets[alvo_name] =(este_jogador.targets[alvo_name] or 0) + amount
-
-	--> add to combat total
-	_current_total[3][powertype] = _current_total[3][powertype] + amount
-
-	if (meu_dono or este_jogador).grupo then
-		_current_gtotal[3][powertype] = _current_gtotal[3][powertype] + amount
-	end
-
-	--> regen produced amount
-	este_jogador.total = este_jogador.total + amount
-
-	--> target regenerated amount
-	jogador_alvo.received = jogador_alvo.received + amount
-
-	--> owner
-	if(meu_dono) then
-		meu_dono.total = meu_dono.total + amount
-		meu_dono.targets[alvo_name] = (meu_dono.targets[alvo_name] or 0) + amount
-	end
-
-	--> actor spells table
-	local spell = este_jogador.spells._ActorTable[spellid]
-	if(not spell) then
-		spell = este_jogador.spells:PegaHabilidade(spellid, true, token)
-	end
-
-	--return spell:Add(alvo_serial, alvo_name, alvo_flags, amount, who_name, powertype)
-	return spell_energy_func(spell, alvo_serial, alvo_name, alvo_flags, amount, who_name, powertype)
+	local spell = sourceData.spells._ActorTable[spellid] or sourceData.spells:PegaHabilidade(spellid, true, token)
+	return spell_energy_func(spell, alvo_serial, targetName, alvo_flags, amount, sourceName, powertype)
 end
 
 
@@ -1768,6 +1694,7 @@ end
 
 --serach key: ~interrupts
 function parser:interrupt(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, spelltype, extraSpellID, extraSpellName, extraSchool)
+	if not _in_combat then return end
 
 ------------------------------------------------------------------------------------------------
 --> early checks and fixes
@@ -1990,6 +1917,7 @@ end
 
 --serach key: ~dispell
 function parser:dispell(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, spelltype, extraSpellID, extraSpellName, extraSchool, auraType)
+	if not _in_combat then return end
 
 ------------------------------------------------------------------------------------------------
 --> early checks and fixes
@@ -2156,6 +2084,7 @@ end
 
 --serach key: ~cc
 function parser:break_cc(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, spelltype, extraSpellID, extraSpellName, extraSchool, auraType)
+	if not _in_combat then return end
 
 ------------------------------------------------------------------------------------------------
 --> early checks and fixes
@@ -2390,7 +2319,7 @@ function parser:dead(token, time, who_serial, who_name, who_flags, alvo_serial, 
 	end
 end
 
-function parser:environment(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, env_type, amount, overkill, school, resisted, blocked, absorbed, critical, glacing, crushing)
+function parser.environment(destRaidFlags, token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, env_type, amount, overkill, school, resisted, blocked, absorbed, critical, glacing, crushing)
 
 	local spelid
 
@@ -2414,7 +2343,7 @@ function parser:environment(token, time, who_serial, who_name, who_flags, alvo_s
 		spelid = 8
 	end
 
-	return parser:spell_dmg(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spelid or 1, env_type, school or 1, amount, overkill, school or 1, resisted, blocked, absorbed, critical, glacing, crushing)
+	return parser.spell_dmg(destRaidFlags, token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spelid or 1, env_type, school or 1, amount, overkill, school or 1, resisted, blocked, absorbed, critical, glacing, crushing)
 end
 
 -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -2482,7 +2411,6 @@ function _detalhes:CaptureDisable(capture_type)
 
 	if capture_type == "damage" then
 		token_list["SPELL_PERIODIC_DAMAGE"] = nil
-		token_list["SPELL_EXTRA_ATTACKS"] = nil
 		token_list["SPELL_DAMAGE"] = nil
 		token_list["SWING_DAMAGE"] = nil
 		token_list["RANGE_DAMAGE"] = nil
@@ -2540,7 +2468,7 @@ function _detalhes:CaptureEnable(capture_type)
 
 	if capture_type == "damage" then
 		token_list["SPELL_PERIODIC_DAMAGE"] = parser.spell_dmg
-		token_list["SPELL_EXTRA_ATTACKS"] = parser.spell_dmg
+		-- SPELL_EXTRA_ATTACKS reports a count. The resulting hits have their own damage events.
 		token_list["SPELL_DAMAGE"] = parser.spell_dmg
 		token_list["SPELL_BUILDING_DAMAGE"] = parser.spell_dmg
 		token_list["SWING_DAMAGE"] = parser.swing
@@ -2624,7 +2552,6 @@ end
 
 local all_parser_tokens = {
 	["SPELL_PERIODIC_DAMAGE"] = "spell_dmg",
-	["SPELL_EXTRA_ATTACKS"] = "spell_dmg",
 	["SPELL_DAMAGE"] = "spell_dmg",
 	["SPELL_BUILDING_DAMAGE"] = "spell_dmg",
 	["SWING_DAMAGE"] = "swing",
@@ -2934,7 +2861,7 @@ function _detalhes:FinishBossKill()
 		end
 	end
 	defeatedBoss = kill
-	C_Timer:After(10, function()
+	C_Timer.After(10, function()
 		if defeatedBoss == kill then defeatedBoss = nil end
 	end)
 	return closeEncounter(kill.time, unpack(kill.args, 1, kill.count))
@@ -2961,7 +2888,7 @@ function _detalhes.parser_functions:ENCOUNTER_END(...)
 		zone = _detalhes.zone_id, id = enc.id, index = index, ids = ids, guids = {}, known = {},
 	}
 	_detalhes.pendingBossKill = kill
-	C_Timer:After(0.75, function()
+	C_Timer.After(0.75, function()
 		if _detalhes.pendingBossKill == kill then _detalhes:FinishBossKill() end
 	end)
 	return true
@@ -3075,8 +3002,7 @@ function _detalhes:CheckBossKilledByDeadCache()
 
 			local bossIndex = bossIDs and bossIDs[npcID]
 			if bossIndex then
-				local _, _, _, _, maxPlayers = GetInstanceInfo()
-				local difficulty = _GetInstanceDifficulty()
+				local _, _, difficulty, _, maxPlayers = _GetInstanceInfo()
 				return _detalhes.parser_functions:ENCOUNTER_END(npcID, _detalhes:GetBossName(mapID, bossIndex), difficulty, maxPlayers)
 			end
 		end
@@ -3105,7 +3031,7 @@ function _detalhes.parser_functions:PLAYER_REGEN_ENABLED(...)
 		_detalhes:SairDoCombate()
 	else
 		--is in a raid or party group
-		C_Timer:After(1, function()
+		C_Timer.After(1, function()
 			if (IsInRaid() or IsInGroup()) and not _detalhes:IsGroupInCombat() then
 				_detalhes:RunScheduledEventsAfterCombat(true)
 			end
@@ -3115,13 +3041,14 @@ end
 
 function _detalhes.parser_functions:PLAYER_TALENT_UPDATE()
 	if IsInGroup() or IsInRaid() then
-		if _detalhes.SendTalentTimer and not _detalhes.SendTalentTimer._cancelled then
+		if _detalhes.SendTalentTimer then
 			_detalhes.SendTalentTimer:Cancel()
 		end
 
-		_detalhes.SendTalentTimer = C_Timer:NewTicker(11, function()
-			_detalhes:SendCharacterData()
-		end, 1)
+		_detalhes.SendTalentTimer = C_Timer.NewTimer(11, function()
+			_detalhes.SendTalentTimer = nil
+			if IsInGroup() then _detalhes:SendCharacterData() end
+		end)
 	end
 end
 
@@ -3151,11 +3078,7 @@ function _detalhes:InGroup()
 	return _detalhes.in_group
 end
 
-function _detalhes.parser_functions:PARTY_MEMBERS_CHANGED(...)
-	_detalhes.parser_functions:RAID_ROSTER_UPDATE(...)
-end
-
-function _detalhes.parser_functions:RAID_ROSTER_UPDATE(...)
+function _detalhes.parser_functions:GROUP_ROSTER_UPDATE()
 	if not _detalhes.in_group then
 		_detalhes.in_group = IsInGroup() or IsInRaid()
 
@@ -3171,7 +3094,7 @@ function _detalhes.parser_functions:RAID_ROSTER_UPDATE(...)
 			_detalhes:DispatchAutoRunCode("on_groupchange")
 
 			wipe(_detalhes.trusted_characters)
-			C_Timer:After(5, _detalhes.ScheduleSyncPlayerActorData)
+			C_Timer.After(5, _detalhes.ScheduleSyncPlayerActorData)
 		end
 
 	else
@@ -3194,24 +3117,22 @@ function _detalhes.parser_functions:RAID_ROSTER_UPDATE(...)
 			_detalhes:SchedulePetUpdate(2)
 
 			--> send char data
-			if _detalhes.SendCharDataOnGroupChange and not _detalhes.SendCharDataOnGroupChange._cancelled then
+			if _detalhes.SendCharDataOnGroupChange then
 				return
 			end
-			_detalhes.SendCharDataOnGroupChange = C_Timer:NewTicker(11, function()
-				_detalhes:SendCharacterData()
+			_detalhes.SendCharDataOnGroupChange = C_Timer.NewTimer(11, function()
 				_detalhes.SendCharDataOnGroupChange = nil
-			end, 1)
+				if IsInGroup() then _detalhes:SendCharacterData() end
+			end)
 		end
 	end
 
 	_detalhes:SchedulePetUpdate(6)
 end
 
-function _detalhes.parser_functions:CHAT_MSG_BG_SYSTEM_NEUTRAL(msg)
-	if not msg then return end
-
-	local timerType, timeSeconds, totalTime = GetStartTimeData(msg)
-	if not timerType and not timeSeconds and not totalTime then return end
+function _detalhes.parser_functions:START_TIMER(timerType, timeSeconds, totalTime)
+	if timerType ~= TIMER_TYPE_PVP and timerType ~= TIMER_TYPE_ARENA then return end
+	if not timeSeconds or timeSeconds < 0 then return end
 
 	if _detalhes.debug then
 		_detalhes:Msg("(debug) found a timer.")
@@ -3382,10 +3303,11 @@ end)
 
 -- ~parserstart ~startparser
 
-function _detalhes.OnParserEvent(_, _, time, token, who_serial, who_name, who_flags, target_serial, target_name, target_flags, A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12)
+-- The first handler argument carries the destination marker, leaving spell and swing payloads intact.
+function _detalhes.OnParserEvent(_, _, time, token, hideCaster, who_serial, who_name, who_flags, sourceRaidFlags, target_serial, target_name, target_flags, destRaidFlags, ...)
 	local funcao = token_list[token]
 	if funcao then
-		return funcao(nil, token, time, who_serial, who_name, who_flags, target_serial, target_name, target_flags, A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12)
+		return funcao(destRaidFlags, token, time, who_serial, who_name, who_flags, target_serial, target_name, target_flags, ...)
 	else
 		return
 	end
@@ -3457,29 +3379,24 @@ function parser:RevomeActorFromCache(actor_serial)
 	end
 end
 
+local function cache_member(roster, unit)
+	local guid, name = _UnitGUID(unit), _GetUnitName(unit, true)
+	if guid then raid_members_cache[guid] = true end
+	if name then roster[name] = true end
+end
+
 function _detalhes:UptadeRaidMembersCache()
 	_table_wipe(raid_members_cache)
-
 	local roster = _detalhes.tabela_vigente.raid_roster
-
 	if _IsInRaid() then
 		for i = 1, _GetNumGroupMembers() do
-			local name = _GetUnitName("raid"..i, true)
-
-			raid_members_cache[_UnitGUID("raid"..i)] = true
-			roster[name] = true
+			cache_member(roster, "raid"..i)
 		end
-
 	else
-		for i = 1, GetNumPartyMembers() do
-			local name = _GetUnitName("party"..i, true)
-
-			raid_members_cache[_UnitGUID("party"..i)] = true
-			roster[name] = true
+		for i = 1, GetNumSubgroupMembers() do
+			cache_member(roster, "party"..i)
 		end
-
-		raid_members_cache[_UnitGUID("player")] = true
-		roster[GetUnitName("player", true)] = true
+		cache_member(roster, "player")
 	end
 end
 

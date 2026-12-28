@@ -34,7 +34,7 @@ local text_dispell_prototype = {
     ["displayText"] = "%c\n",
     ["customText"] = "function()\n    return aura_env.text\nend \n\n",
     ["untrigger"] = {
-        ["custom"] = "function()\n    return not InCombatLockdown()\nend",
+        ["custom"] = "function(event)\n    return event ~= \"COMBAT_LOG_EVENT_UNFILTERED\"\nend",
     },
     ["regionType"] = "text",
     ["customTextUpdate"] = "event",
@@ -66,10 +66,9 @@ local text_dispell_prototype = {
         ["unevent"] = "timed",
         ["use_addon"] = false,
         ["event"] = "Health",
-        ["events"] = "COMBAT_LOG_EVENT_UNFILTERED, ENCOUNTER_START",
+        ["events"] = "CLEU:SPELL_DISPEL:SPELL_STOLEN, ENCOUNTER_START, ENCOUNTER_END, PLAYER_REGEN_ENABLED",
         ["use_spellName"] = false,
         ["use_spellId"] = false,
-        ["custom"] = "function (event, time, token, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, spelltype, extraSpellID, extraSpellName, extraSchool)\n    if (event == \"COMBAT_LOG_EVENT_UNFILTERED\") then\n        \n        if ((token == \"SPELL_DISPEL\" or token == \"SPELL_STOLEN\") and extraSpellID == 159947) then\n            aura_env.dispelled = aura_env.dispelled + 1\n            aura_env.dispels_by [who_name] = (aura_env.dispels_by [who_name] or 0) + 1\n            \n            aura_env.text = aura_env.text .. \"|cffd2e8ff\" .. who_name ..  \" (\" .. aura_env.dispels_by [who_name] .. \") \".. \"|r\\n\"\n            \n            if (select (2, aura_env.text:gsub (\"\\n\", \"\")) == 9) then\n                aura_env.text = aura_env.text:gsub (\".-\\n\", \"\", 1)\n            end\n            return true\n        end        \n    else\n        aura_env.text = \"\"\n        aura_env.success = 0\n        aura_env.dispelled = 0\n        wipe (aura_env.dispels_by)\n        return true        \n    end\nend",
         ["spellIds"] = {
         },
         ["use_message"] = true,
@@ -79,7 +78,7 @@ local text_dispell_prototype = {
     },
     ["justify"] = "LEFT",
     ["selfPoint"] = "BOTTOM",
-    ["disjunctive"] = true,
+    ["disjunctive"] = "all",
     ["frameStrata"] = 1,
     ["width"] = 1.46286010742188,
     ["animation"] = {
@@ -106,8 +105,6 @@ local text_dispell_prototype = {
             ["multi"] = {
             },
         },
-        ["encounterid"] = "1721",
-        ["use_encounterid"] = true,
         ["difficulty"] = {
             ["multi"] = {
             },
@@ -158,7 +155,7 @@ local text_interrupt_prototype = {
         },
     },
     ["untrigger"] = {
-        ["custom"] = "function()\n    return not InCombatLockdown()\nend\n",
+        ["custom"] = "function(event)\n    return event ~= \"COMBAT_LOG_EVENT_UNFILTERED\"\nend\n",
     },
     ["trigger"] = {
         ["spellId"] = "",
@@ -177,8 +174,7 @@ local text_interrupt_prototype = {
         },
         ["use_spellName"] = false,
         ["use_spellId"] = false,
-        ["custom"] = "function (evento, time, token, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, spelltype, extraSpellID, extraSpellName, extraSchool)\n    \n    if (evento == \"COMBAT_LOG_EVENT_UNFILTERED\") then\n        \n        if (token == \"SPELL_CAST_SUCCESS\" and spellid == 165416) then\n            aura_env.success = aura_env.success + 1\n            aura_env.text = aura_env.text .. \"SUCCESS! (\" .. aura_env.success .. \")\\n\"\n            \n            return true\n            \n        elseif (token == \"SPELL_INTERRUPT\" and extraSpellID == 165416) then\n            aura_env.interrupted = aura_env.interrupted + 1\n            aura_env.text = aura_env.text .. who_name ..  \" (\" .. aura_env.interrupted .. \") \".. \"\\n\"\n            return true\n        end\n    else\n        aura_env.text = \"\"\n        aura_env.success = 0\n        aura_env.interrupted = 0\n        return true        \n    end\n    \nend\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
-        ["events"] = "COMBAT_LOG_EVENT_UNFILTERED, ENCOUNTER_START",
+        ["events"] = "CLEU:SPELL_CAST_SUCCESS:SPELL_INTERRUPT, ENCOUNTER_START, ENCOUNTER_END, PLAYER_REGEN_ENABLED",
         ["use_message"] = true,
         ["unevent"] = "timed",
         ["custom_type"] = "event",
@@ -218,7 +214,6 @@ local text_interrupt_prototype = {
             ["multi"] = {
             },
         },
-        ["use_encounterid"] = true,
         ["difficulty"] = {
             ["multi"] = {
             },
@@ -240,7 +235,7 @@ local text_interrupt_prototype = {
             },
         },
     },
-    ["disjunctive"] = true,
+    ["disjunctive"] = "all",
 }
 
 local bar_dbm_timerbar_prototype = {
@@ -1096,6 +1091,14 @@ function _detalhes:CreateWeakAura (aura_type, spellid, use_spellid, spellname, n
     local new_aura
     icon_size = icon_size or 40
 
+    if (target == 41 or target == 42) then
+        spellid = tonumber(spellid)
+        if not spellid or spellid <= 0 or spellid % 1 ~= 0 then
+            _detalhes:Msg(L["STRING_OPTIONS_SPELL_IDERROR"])
+            return false
+        end
+    end
+
     if (target == 41) then -- interrupt
 
         chat = nil
@@ -1105,14 +1108,16 @@ function _detalhes:CreateWeakAura (aura_type, spellid, use_spellid, spellname, n
         new_aura = _detalhes.table.copy ({}, text_interrupt_prototype)
 
         new_aura.trigger.custom = [[
-            function (event, time, token, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, spelltype, extraSpellID, extraSpellName, extraSchool)
+            function (event, time, token, hideCaster, who_serial, who_name, who_flags, sourceRaidFlags, alvo_serial, alvo_name, alvo_flags, destRaidFlags, spellid, spellname, spelltype, extraSpellID)
                 if (event == "COMBAT_LOG_EVENT_UNFILTERED") then
                     if (token == "SPELL_CAST_SUCCESS" and spellid == @spellid) then
                         aura_env.success = aura_env.success + 1
-                        aura_env.text = aura_env.text .. "|cffffc5c5@spell_casted (" .. aura_env.success .. ")|r\n"
+                        aura_env.text = aura_env.text .. "|cffffc5c5" .. aura_env.title .. " (" .. aura_env.success .. ")|r\n"
                     elseif (token == "SPELL_INTERRUPT" and extraSpellID == @spellid) then
                         aura_env.interrupted = aura_env.interrupted + 1
-                        aura_env.text = aura_env.text .. "|cffc5ffc5" .. who_name ..  " (" .. aura_env.interrupted .. ") ".. "|r\n"
+                        aura_env.text = aura_env.text .. "|cffc5ffc5" .. (who_name or UNKNOWN) ..  " (" .. aura_env.interrupted .. ") ".. "|r\n"
+                    else
+                        return false
                     end
                     if (select (2, aura_env.text:gsub ("\n", "")) == 9) then
                         aura_env.text = aura_env.text:gsub (".-\n", "", 1)
@@ -1122,13 +1127,13 @@ function _detalhes:CreateWeakAura (aura_type, spellid, use_spellid, spellname, n
                     aura_env.text = ""
                     aura_env.success = 0
                     aura_env.interrupted = 0
-                    return true
+                    return false
                 end
             end
         ]]
 
         new_aura.trigger.custom = new_aura.trigger.custom:gsub ("@spellid", spellid)
-        new_aura.trigger.custom = new_aura.trigger.custom:gsub ("@spell_casted", icon_text)
+        new_aura.actions.init.custom = new_aura.actions.init.custom .. "\naura_env.title = " .. string.format("%q", icon_text or "")
 
         --> size
         new_aura.fontSize = min (icon_size, 24)
@@ -1149,31 +1154,32 @@ function _detalhes:CreateWeakAura (aura_type, spellid, use_spellid, spellname, n
         new_aura = _detalhes.table.copy ({}, text_dispell_prototype)
 
         new_aura.trigger.custom = [[
-            function (event, time, token, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, spelltype, extraSpellID, extraSpellName, extraSchool)
+            function (event, time, token, hideCaster, who_serial, who_name, who_flags, sourceRaidFlags, alvo_serial, alvo_name, alvo_flags, destRaidFlags, spellid, spellname, spelltype, extraSpellID)
                 if (event == "COMBAT_LOG_EVENT_UNFILTERED") then
                     if ((token == "SPELL_DISPEL" or token == "SPELL_STOLEN") and extraSpellID == @spellid) then
+                        who_name = who_name or UNKNOWN
                         aura_env.dispelled = aura_env.dispelled + 1
                         aura_env.dispels_by [who_name] = (aura_env.dispels_by [who_name] or 0) + 1
                         aura_env.text = aura_env.text .. "|cffd2e8ff" .. who_name ..  " (" .. aura_env.dispels_by [who_name] .. ") ".. "|r\n"
 
                         if (select (2, aura_env.text:gsub ("\n", "")) == 11) then
                             aura_env.text = aura_env.text:gsub (".-\n", "", 2)
-                            aura_env.text = "@title\n" .. aura_env.text
+                            aura_env.text = aura_env.title .. "\n" .. aura_env.text
                         end
                         return true
                     end
                 else
-                    aura_env.text = "@title\n"
+                    aura_env.text = aura_env.title .. "\n"
                     aura_env.success = 0
                     aura_env.dispelled = 0
                     wipe (aura_env.dispels_by)
-                    return true
+                    return false
                 end
             end
         ]]
 
         new_aura.trigger.custom = new_aura.trigger.custom:gsub ("@spellid", spellid)
-        new_aura.trigger.custom = new_aura.trigger.custom:gsub ("@title", icon_text)
+        new_aura.actions.init.custom = new_aura.actions.init.custom .. "\naura_env.title = " .. string.format("%q", icon_text or "")
 
         --> size
         new_aura.fontSize = min (icon_size, 24)
@@ -1222,12 +1228,12 @@ function _detalhes:CreateWeakAura (aura_type, spellid, use_spellid, spellname, n
         --> trigger
         if (aura_type == "text") then
             local init_start = [[
-                aura_env.ability_text = "@text"
+                aura_env.ability_text = @text
                 aura_env.remaining_trigger = @countdown
             ]]
 
-            init_start = init_start:gsub ("@text", icon_text)
             init_start = init_start:gsub ("@countdown", floor (stacksize))
+            init_start = init_start:gsub ("@text", function() return string.format("%q", icon_text or "") end)
             new_aura.trigger.remaining = tostring (floor (stacksize))
             new_aura.actions.init.custom = init_start
 
@@ -1482,7 +1488,7 @@ function _detalhes:CreateWeakAura (aura_type, spellid, use_spellid, spellname, n
     new_aura.displayIcon = icon_texture
 
     --> load by encounter id
-    if (encounter_id) then
+    if (encounter_id and encounter_id ~= "") then
         new_aura.load.use_encounterid = true
         new_aura.load.encounterid = tostring (encounter_id)
     end
@@ -1503,12 +1509,11 @@ function _detalhes:CreateWeakAura (aura_type, spellid, use_spellid, spellname, n
 
     --> check if already exists a aura with this name
     if (WeakAurasSaved.displays [new_aura.id]) then
-        for i = 2, 100 do
-            if (not WeakAurasSaved.displays [new_aura.id .. " (" .. i .. ")"]) then
-                new_aura.id = new_aura.id .. " (" .. i .. ")"
-                break
-            end
-        end
+        local suffix = 2
+        repeat
+            new_aura.id = name .. " (" .. suffix .. ")"
+            suffix = suffix + 1
+        until not WeakAurasSaved.displays [new_aura.id]
     end
 
     --> check is is using glow effect
@@ -1987,9 +1992,9 @@ function _detalhes:OpenAuraPanel (spellid, spellname, spellicon, encounterid, tr
                 eid = nil
             end
 
-            _detalhes:CreateWeakAura (aura_type_value, spellid, use_spellId, spellname, name, icon, target, stacksize, sound, chat, icon_text, icon_glow, eid, iconsize, f.other_values, incombat, iscooldown)
+            local created = _detalhes:CreateWeakAura (aura_type_value, spellid, use_spellId, spellname, name, icon, target, stacksize, sound, chat, icon_text, icon_glow, eid, iconsize, f.other_values, incombat, iscooldown)
 
-            f:Hide()
+            if created ~= false then f:Hide() end
         end
 
         local create_button = fw:CreateButton (f, create_func, 106, 20, L["STRING_CREATEAURA"])

@@ -73,7 +73,7 @@ function container_pets:PegaDono (pet_serial, pet_nome, pet_flags)
 		end
 
 	elseif (_IsInGroup()) then
-		for i = 1, GetNumPartyMembers() do
+		for i = 1, GetNumSubgroupMembers() do
 			if (pet_serial == _UnitGUID ("partypet"..i)) then
 				dono_serial = _UnitGUID ("party"..i)
 				dono_flags = 0x00000417 --> emulate sourceflag flag
@@ -177,7 +177,7 @@ function container_pets:BuscarPets()
 		end
 
 	elseif (_IsInGroup()) then
-		for i = 1, GetNumPartyMembers() do
+		for i = 1, GetNumSubgroupMembers() do
 			local pet_serial = _UnitGUID ("partypet"..i)
 			if (pet_serial) then
 				if (not _detalhes.tabela_pets.pets [pet_serial]) then

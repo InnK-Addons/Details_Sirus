@@ -499,7 +499,8 @@ end
 				self.baseframe.lock_button:SetWidth (self.baseframe.lock_button.label:GetStringWidth()+2)
 				self.baseframe.resize_direita:SetAlpha (0)
 				self.baseframe.resize_esquerda:SetAlpha (0)
-				self.baseframe.lock_button:ClearAndSetPoint ("RIGHT", self.baseframe.resize_direita, "LEFT", -1, 1.5)
+				self.baseframe.lock_button:ClearAllPoints()
+				self.baseframe.lock_button:SetPoint ("RIGHT", self.baseframe.resize_direita, "LEFT", -1, 1.5)
 			end
 		else
 			self.isLocked = true
@@ -507,7 +508,8 @@ end
 				self.baseframe.isLocked = true
 				self.baseframe.lock_button.label:SetText (Loc ["STRING_UNLOCK_WINDOW"])
 				self.baseframe.lock_button:SetWidth (self.baseframe.lock_button.label:GetStringWidth()+2)
-				self.baseframe.lock_button:ClearAndSetPoint ("BOTTOMRIGHT", self.baseframe, "BOTTOMRIGHT", -3, 0)
+				self.baseframe.lock_button:ClearAllPoints()
+				self.baseframe.lock_button:SetPoint ("BOTTOMRIGHT", self.baseframe, "BOTTOMRIGHT", -3, 0)
 				self.baseframe.resize_direita:SetAlpha (0)
 				self.baseframe.resize_esquerda:SetAlpha (0)
 			end
@@ -586,7 +588,7 @@ end
 			if (_detalhes.WindowAutoHideTick [self.meu_id]) then
 				_detalhes.WindowAutoHideTick [self.meu_id]:Cancel()
 			end
-			_detalhes.WindowAutoHideTick [self.meu_id] = C_Timer:NewTicker (10, function()
+			_detalhes.WindowAutoHideTick [self.meu_id] = C_Timer.NewTicker (10, function()
 				if (self.last_interaction) then
 					if (self.last_interaction + 10 < _detalhes._tempo) then
 						self:SetCombatAlpha (nil, nil, true)
@@ -2136,30 +2138,8 @@ function _detalhes:TrocaTabela (instancia, segmento, atributo, sub_atributo, ini
 				_detalhes:Msg ("(debug) instancia #"..instancia.meu_id.." found cloud process.")
 			end
 
-			local atributo = instancia.atributo
-			local time_left = (_detalhes.last_data_requested+7) - _detalhes._tempo
-
-			if (atributo == 1 and _detalhes.in_combat and not _detalhes:CaptureGet ("damage") and _detalhes.host_by) then
-				if (_detalhes.debug) then
-					_detalhes:Msg ("(debug) instancia need damage cloud.")
-				end
-			elseif (atributo == 2 and _detalhes.in_combat and (not _detalhes:CaptureGet ("heal") or _detalhes:CaptureGet ("aura")) and _detalhes.host_by) then
-				if (_detalhes.debug) then
-					_detalhes:Msg ("(debug) instancia need heal cloud.")
-				end
-			elseif (atributo == 3 and _detalhes.in_combat and not _detalhes:CaptureGet ("energy") and _detalhes.host_by) then
-				if (_detalhes.debug) then
-					_detalhes:Msg ("(debug) instancia need energy cloud.")
-				end
-			elseif (atributo == 4 and _detalhes.in_combat and not _detalhes:CaptureGet ("miscdata") and _detalhes.host_by) then
-				if (_detalhes.debug) then
-					_detalhes:Msg ("(debug) instancia need misc cloud.")
-				end
-			else
-				time_left = nil
-			end
-
-			if (time_left) then
+			if (_detalhes.in_combat and _detalhes.host_by and _detalhes:NeedsCloudData (instancia.atributo, instancia.sub_atributo)) then
+				local time_left = (_detalhes.last_data_requested+7) - _detalhes._tempo
 				if (_detalhes.debug) then
 					_detalhes:Msg ("(debug) showing instance alert.")
 				end
@@ -2439,7 +2419,8 @@ function _detalhes:ChangeIcon (icon)
 		self.baseframe.cabecalho.atributo_icon:SetHeight (icon_size[2])
 		local icon_anchor = skin.icon_anchor_plugins
 
-		self.baseframe.cabecalho.atributo_icon:ClearAndSetPoint ("TOPRIGHT", self.baseframe.cabecalho.ball_point, "TOPRIGHT", icon_anchor[1], icon_anchor[2])
+		self.baseframe.cabecalho.atributo_icon:ClearAllPoints()
+		self.baseframe.cabecalho.atributo_icon:SetPoint ("TOPRIGHT", self.baseframe.cabecalho.ball_point, "TOPRIGHT", icon_anchor[1], icon_anchor[2])
 
 	elseif (self.modo == modo_grupo or self.modo == modo_all) then --> grupo
 
@@ -2455,7 +2436,8 @@ function _detalhes:ChangeIcon (icon)
 				self.baseframe.cabecalho.atributo_icon:SetHeight (icon_size[2])
 				local icon_anchor = skin.icon_anchor_plugins
 
-				self.baseframe.cabecalho.atributo_icon:ClearAndSetPoint ("TOPRIGHT", self.baseframe.cabecalho.ball_point, "TOPRIGHT", icon_anchor[1], icon_anchor[2])
+				self.baseframe.cabecalho.atributo_icon:ClearAllPoints()
+				self.baseframe.cabecalho.atributo_icon:SetPoint ("TOPRIGHT", self.baseframe.cabecalho.ball_point, "TOPRIGHT", icon_anchor[1], icon_anchor[2])
 			end
 		else
 			--> normal
@@ -2471,7 +2453,8 @@ function _detalhes:ChangeIcon (icon)
 			end
 
 			if (skin.attribute_icon_anchor) then
-				self.baseframe.cabecalho.atributo_icon:ClearAndSetPoint ("TOPLEFT", self.baseframe.cabecalho.ball_point, "TOPLEFT", skin.attribute_icon_anchor[1], skin.attribute_icon_anchor[2])
+				self.baseframe.cabecalho.atributo_icon:ClearAllPoints()
+				self.baseframe.cabecalho.atributo_icon:SetPoint ("TOPLEFT", self.baseframe.cabecalho.ball_point, "TOPLEFT", skin.attribute_icon_anchor[1], skin.attribute_icon_anchor[2])
 			end
 
 			if (skin.attribute_icon_size) then
@@ -3020,93 +3003,33 @@ function _detalhes:envia_relatorio (linhas, custom)
 
 	local to_who = _detalhes.report_where
 
-	local channel = to_who:find ("CHANNEL")
-
-	local send_report_channel = function (timerObject)
-		_SendChatMessage (timerObject.Arg1, timerObject.Arg2, timerObject.Arg3, timerObject.Arg4)
-	end
-
-	if (channel) then
-
-		channel = to_who:gsub ((".*|"), "")
-
-		for i = 1, #linhas do
-			if (channel == "Trade") then
-				channel = "Trade - City"
+	local target
+	if to_who:find("CHANNEL", 1, true) then
+		local channel = to_who:gsub(".*|", "")
+		target = GetChannelName(channel == "Trade" and "Trade - City" or channel)
+		to_who = "CHANNEL"
+	elseif to_who == "WHISPER" or to_who == "WHISPER2" then
+		if to_who == "WHISPER2" then
+			if _UnitExists("target") and _UnitIsPlayer("target") then
+				local name, realm = _UnitName("target")
+				target = realm and realm ~= "" and name .. "-" .. realm or name
 			end
-
-			local channelName = GetChannelName (channel)
-			local timer = C_Timer:After(i * delay, send_report_channel)
-			timer.Arg1 = linhas[i]
-			timer.Arg2 = "CHANNEL"
-			timer.Arg3 = nil
-			timer.Arg4 = channelName
-		end
-
-		return
-
-	elseif (to_who == "WHISPER") then --> whisper
-
-		local alvo = _detalhes.report_to_who
-
-		if (not alvo or alvo == "") then
-			_detalhes:Msg (Loc ["STRING_REPORT_INVALIDTARGET"])
-			return
-		end
-
-		for i = 1, #linhas do
-			local timer = C_Timer:After (i * delay, send_report_channel)
-			timer.Arg1 = linhas[i]
-			timer.Arg2 = to_who
-			timer.Arg3 = nil
-			timer.Arg4 = alvo
-		end
-		return
-
-	elseif (to_who == "WHISPER2") then --> whisper target
-		to_who = "WHISPER"
-
-		local alvo
-		if (_UnitExists ("target")) then
-			if (_UnitIsPlayer ("target")) then
-				local nome, realm = _UnitName ("target")
-				if (realm and realm ~= "") then
-					nome = nome.."-"..realm
-				end
-				alvo = nome
-			else
-				_detalhes:Msg (Loc ["STRING_REPORT_INVALIDTARGET"])
-				return
-			end
+			to_who = "WHISPER"
 		else
-			_detalhes:Msg (Loc ["STRING_REPORT_INVALIDTARGET"])
+			target = _detalhes.report_to_who
+		end
+		if not target or target == "" then
+			_detalhes:Msg(Loc["STRING_REPORT_INVALIDTARGET"])
 			return
 		end
-		-- local timer 
-		for i = 1, #linhas do
-			local timer = C_Timer:After(i * delay, function(self) 
-				SendChatMessage(self.Arg1, self.Arg2, self.Arg3, self.Arg4)
-			end)
-			timer.Arg1 = linhas[i]
-			timer.Arg2 = to_who
-			timer.Arg3 = nil
-			timer.Arg4 = alvo
-		end
-
-		return
 	end
 
 	for i = 1, #linhas do
-		local timer = C_Timer:After(i * delay, function(self) 
-			SendChatMessage(self.Arg1, self.Arg2, self.Arg3, self.Arg4)
+		local line = linhas[i]
+		C_Timer.After(i * delay, function()
+			_SendChatMessage(line, to_who, nil, target)
 		end)
-		timer.Arg1 = linhas[i]
-		timer.Arg2 = to_who
-		timer.Arg3 = nil
-		timer.Arg4 = nil
-
 	end
-
 end
 
 -- enda elsef

@@ -235,107 +235,52 @@ local _utf8sub = string.utf8sub
 
 --------------------------------------------------------------------------------------------------------
 
-	--> LibWindow-1.1 by Mikk http://www.wowace.com/profiles/mikk/
-	--> this is the restore function from Libs\LibWindow-1.1\LibWindow-1.1.lua.
-	--> we can't schedule a new save after restoring, we save it inside the instance without frame references and always attach to UIparent.
-	function _detalhes:RestoreLibWindow()
+	local LibWindow = LibStub("LibWindow-1.1")
+	-- SavePosition reanchors its frame. Measure against UIParent without moving a grouped or embedded window.
+	local positionFrame = CreateFrame("Frame", nil, UIParent)
+	positionFrame:Hide()
+
+	function _detalhes:SaveLibWindow()
 		local frame = self.baseframe
-		if (frame) then
-			if (self.libwindow.x) then
-
-				local x = self.libwindow.x
-				local y = self.libwindow.y
-				local point = self.libwindow.point
-				local s = self.libwindow.scale
-
-				if s then
-					(frame.lw11origSetScale or frame.SetScale)(frame,s)
-				else
-					s = frame:GetScale()
-				end
-
-				if not x or not y then		-- nothing stored in config yet, smack it in the center
-					x=0; y=0; point="CENTER"
-				end
-
-				x = x/s
-				y = y/s
-
-				frame:ClearAllPoints()
-				if not point and y==0 then	-- errr why did i do this check again? must have been a reason, but i can't remember it =/
-					point="CENTER"
-				end
-
-				--> Details: using UIParent always in order to not break the positioning when using AddonSkin with ElvUI.
-				if not point then	-- we have position, but no point, which probably means we're going from data stored by the addon itself before LibWindow was added to it. It was PROBABLY topleft->bottomleft anchored. Most do it that way.
-					frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y) --frame:SetPoint("TOPLEFT", frame:GetParent(), "BOTTOMLEFT", x, y)
-					-- make it compute a better attachpoint (on next update)
-					--_detalhes:ScheduleTimer ("SaveLibWindow", 0.05, self)
-					return
-				end
-
-				frame:SetPoint(point, UIParent, point, x, y)
-
-			end
+		if not frame then return end
+		if not frame:GetLeft() then
+			return C_Timer.After(0.05, function()
+				if self.baseframe == frame and frame:GetLeft() then self:SaveLibWindow() end
+			end)
 		end
+
+		positionFrame:SetScale(frame:GetScale())
+		positionFrame:SetAllPoints(frame)
+		LibWindow.RegisterConfig(positionFrame, self.libwindow)
+		LibWindow.SavePosition(positionFrame)
+		positionFrame:ClearAllPoints()
 	end
 
-	--> LibWindow-1.1 by Mikk http://www.wowace.com/profiles/mikk/
-	--> this is the save function from Libs\LibWindow-1.1\LibWindow-1.1.lua.
-	--> we need to make it save inside the instance object without frame references and also we must always use UIParent due to embed settings for ElvUI and LUI.
+	function _detalhes:RestoreLibWindow()
+		local frame, config = self.baseframe, self.libwindow
+		if not frame or not config.x then return end
 
-		function _detalhes:SaveLibWindow()
-			local frame = self.baseframe
-			if (frame) then
-				local left = frame:GetLeft()
-				if (not left) then
-					return _detalhes:ScheduleTimer ("SaveLibWindow", 0.05, self)
-				end
-					--> Details: we are always using UIParent here or the addon break when using Embeds.
-					local parent = UIParent --local parent = frame:GetParent() or nilParent
-					-- No, this won't work very well with frames that aren't parented to nil or UIParent
-					local s = frame:GetScale()
-					local left,top = frame:GetLeft()*s, frame:GetTop()*s
-					local right,bottom = frame:GetRight()*s, frame:GetBottom()*s
-					local pwidth, pheight = parent:GetWidth(), parent:GetHeight()
-
-					local x,y,point;
-					if left < (pwidth-right) and left < abs((left+right)/2 - pwidth/2) then
-						x = left;
-						point="LEFT";
-					elseif (pwidth-right) < abs((left+right)/2 - pwidth/2) then
-						x = right-pwidth;
-						point="RIGHT";
-					else
-						x = (left+right)/2 - pwidth/2;
-						point="";
-					end
-
-					if bottom < (pheight-top) and bottom < abs((bottom+top)/2 - pheight/2) then
-						y = bottom;
-						point="BOTTOM"..point;
-					elseif (pheight-top) < abs((bottom+top)/2 - pheight/2) then
-						y = top-pheight;
-						point="TOP"..point;
-					else
-						y = (bottom+top)/2 - pheight/2;
-						-- point=""..point;
-					end
-
-					if point=="" then
-						point = "CENTER"
-					end
-
-				----------------------------------------
-				--> save inside the instance object
-				self.libwindow.x = x
-				self.libwindow.y = y
-				self.libwindow.point = point
-				self.libwindow.scale = s
-			end
+		if config.point and frame:GetParent() == UIParent then
+			LibWindow.RegisterConfig(frame, config)
+			LibWindow.RestorePosition(frame)
+			return
 		end
 
-	--> end for libwindow-1.1
+		-- Embedded windows still use UIParent coordinates. Older profiles may lack an anchor.
+		if config.scale then
+			(frame.lw11origSetScale or frame.SetScale)(frame, config.scale)
+		end
+		local scale = frame:GetScale()
+		frame:ClearAllPoints()
+		if not config.y then
+			frame:SetPoint("CENTER", UIParent, "CENTER")
+		elseif not config.point and config.y ~= 0 then
+			frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", config.x / scale, config.y / scale)
+		else
+			local point = config.point or "CENTER"
+			frame:SetPoint(point, UIParent, point, config.x / scale, config.y / scale)
+		end
+	end
 --------------------------------------------------------------------------------------------------------
 
 	function _detalhes:SaveMainWindowSize()
@@ -446,7 +391,8 @@ local _utf8sub = string.utf8sub
 		self.baseframe:SetWidth (self.posicao[self.mostrando].w)
 		self.baseframe:SetHeight (self.posicao[self.mostrando].h)
 
-		self.baseframe:ClearAndSetPoint ("CENTER", _UIParent, "CENTER", novo_x, novo_y)
+		self.baseframe:ClearAllPoints()
+		self.baseframe:SetPoint ("CENTER", _UIParent, "CENTER", novo_x, novo_y)
 
 	end
 
@@ -468,7 +414,8 @@ local _utf8sub = string.utf8sub
 			self.posicao[self.mostrando].h = pre_defined.altura
 		end
 
-		self.baseframe:ClearAndSetPoint ("CENTER", _UIParent, "CENTER", novo_x + x, novo_y + y)
+		self.baseframe:ClearAllPoints()
+		self.baseframe:SetPoint ("CENTER", _UIParent, "CENTER", novo_x + x, novo_y + y)
 		self.baseframe.BoxBarrasAltura = self.baseframe:GetHeight() - end_window_spacement --> espa�o para o final da janela
 	end
 
@@ -1086,7 +1033,7 @@ local _utf8sub = string.utf8sub
 				f.WorkingFrame:Show()
 				f.WorkingAnimation:Play()
 
-				C_Timer:NewTicker (10, function (self)
+				C_Timer.NewTicker (10, function (self)
 					if (not _detalhes.LastGuildSyncReceived) then
 						self:Cancel()
 						f.GuildSyncButton:Enable()
@@ -2373,7 +2320,8 @@ local _utf8sub = string.utf8sub
 
 	function panel:Open (text, callback, host, default)
 		if (host) then
-			panel:ClearAndSetPoint ("CENTER", host, "CENTER")
+			panel:ClearAllPoints()
+			panel:SetPoint ("CENTER", host, "CENTER")
 		end
 
 		text = text:gsub ("||", "|")
@@ -4407,7 +4355,7 @@ local CreateEventTrackerFrame = function (parent, name)
 			return bit.band (flag, OBJECT_TYPE_ENEMY) ~= 0
 		end
 
-		combatLog:SetScript ("OnEvent", function (self, event, time, token, caster_serial, caster_name, caster_flags, target_serial, target_name, target_flags, spellid, spellname, spelltype, extraSpellID, extraSpellName, extraSchool)
+		combatLog:SetScript ("OnEvent", function (self, event, time, token, hideCaster, caster_serial, caster_name, caster_flags, sourceRaidFlags, target_serial, target_name, target_flags, destRaidFlags, spellid, spellname, spelltype, extraSpellID, extraSpellName, extraSchool)
 			local added = false
 
 			--> defensive cooldown
@@ -4713,7 +4661,7 @@ function Details:OpenCurrentRealDPSOptions (from_options_panel)
 
 			--> reopen the options panel
 			if (f.FromOptionsPanel) then
-				C_Timer:After (0.2, function()
+				C_Timer.After (0.2, function()
 					Details:OpenOptionsWindow(Details:GetInstance(1))
 				end)
 			end
@@ -4949,7 +4897,7 @@ function Details:OpenEventTrackerOptions (from_options_panel)
 		f:SetScript ("OnHide", function()
 			--> reopen the options panel
 			if (f.FromOptionsPanel) then
-				C_Timer:After (0.2, function()
+				C_Timer.After (0.2, function()
 					Details:OpenOptionsWindow(Details:GetInstance(1))
 				end)
 			end
@@ -5020,7 +4968,8 @@ function Details:ScrollDamage()
 		DetailsScrollDamage:SetSize (707, 505)
 		DetailsScrollDamage:SetTitle ("Details! Scroll Damage")
 		DetailsScrollDamage.Data = {}
-		DetailsScrollDamage:ClearAndSetPoint ("LEFT", UIParent, "LEFT", 10, 0)
+		DetailsScrollDamage:ClearAllPoints()
+		DetailsScrollDamage:SetPoint ("LEFT", UIParent, "LEFT", 10, 0)
 		DetailsScrollDamage:Hide()
 
 		local scroll_width = 675
@@ -5196,7 +5145,7 @@ function Details:ScrollDamage()
 		local combatLogReader = CreateFrame ("Frame")
 		local playerSerial = UnitGUID ("player")
 
-		combatLogReader:SetScript ("OnEvent", function (self, _, timew, token, sourceSerial, sourceName, sourceFlag, targetSerial, targetName, targetFlag, spellID, spellName, spellType, amount, overKill, school, resisted, blocked, absorbed, isCritical)
+		combatLogReader:SetScript ("OnEvent", function (self, _, timew, token, hideCaster, sourceSerial, sourceName, sourceFlag, sourceRaidFlags, targetSerial, targetName, targetFlag, destRaidFlags, spellID, spellName, spellType, amount, overKill, school, resisted, blocked, absorbed, isCritical)
 			if (sourceSerial == playerSerial) then
 				if (token == "SPELL_DAMAGE" or token == "SPELL_PERIODIC_DAMAGE" or token == "RANGE_DAMAGE" or token == "DAMAGE_SHIELD") then
 					if (not DetailsScrollDamage.Data.Started) then
@@ -5275,7 +5224,7 @@ function _detalhes:ShowImportWindow (defaultText, confirmFunc, titleText)
 	titleText = titleText or "Details! Dump String"
 	DetailsExportWindow.Title:SetText (titleText)
 
-	C_Timer:After (.2, function()
+	C_Timer.After (.2, function()
 		DetailsExportWindow.ImportEditor:SetFocus (true)
 		DetailsExportWindow.ImportEditor.editbox:HighlightText (0)
 	end)
