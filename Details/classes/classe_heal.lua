@@ -139,13 +139,14 @@ function _detalhes:ContainerSortHeal (container, amount, keyName2)
 	end
 end
 
-function atributo_heal:ContainerRefreshHps (container, combat_time)
+function atributo_heal:ContainerRefreshHps (container, combat_time, instance)
 	local total = 0
-	local use_combat_time = _detalhes.time_type == 2 or not _detalhes:CaptureGet ("heal")
 	for _, actor in _ipairs (container) do
-		local elapsed = use_combat_time and actor.grupo and combat_time or actor:Tempo()
+		local elapsed = info.GetActorTime (actor, instance, combat_time)
 		actor.last_hps = elapsed > 0 and actor.total / elapsed or 0
-		total = total + actor.last_hps
+		if (not actor.owner and not actor.ownerName) then
+			total = total + actor.last_hps
+		end
 	end
 	return total
 end
@@ -193,14 +194,21 @@ function atributo_heal:RefreshWindow (instancia, tabela_do_combate, forcar, expo
 		keyName = sub_attribute_keys [sub_atributo]
 	end
 
+	if (exportar and keyName == "total") then
+		atributo_heal:ContainerRefreshHps (conteudo, tabela_do_combate:GetCombatTime(), instancia)
+	end
+
 	if (modo == modo_ALL or keyName == "heal_enemy_amt") then --> mostrando ALL
 
 		if (keyName == "last_hps") then --hps
 			local combat_time = tabela_do_combate:GetCombatTime()
-			total = atributo_heal:ContainerRefreshHps (conteudo, combat_time)
-		elseif (keyName == "totalabsorb" or keyName == "heal_enemy_amt") then
+			total = atributo_heal:ContainerRefreshHps (conteudo, combat_time, instancia)
+		elseif (keyName == "totalabsorb" or keyName == "totalover" or keyName == "heal_enemy_amt") then
 			for i = 1, amount do
-				total = total + conteudo[i][keyName]
+				local actor = conteudo[i]
+				if (keyName == "heal_enemy_amt" or (not actor.owner and not actor.ownerName)) then
+					total = total + actor[keyName]
+				end
 			end
 		else
 			--> pega o total ja aplicado na tabela do combate
@@ -223,20 +231,16 @@ function atributo_heal:RefreshWindow (instancia, tabela_do_combate, forcar, expo
 
 			if (keyName == "last_hps") then --> hps
 				local combat_time = tabela_do_combate:GetCombatTime()
-				atributo_heal:ContainerRefreshHps (conteudo, combat_time)
+				atributo_heal:ContainerRefreshHps (conteudo, combat_time, instancia)
 			end
 
 			if (#conteudo < 1) then
 				return _detalhes:EsconderBarrasNaoUsadas (instancia, showing), "", 0, 0
 			end
 
-			_detalhes:ContainerSortHeal (conteudo, nil, keyName)
-
-			if (conteudo[1][keyName] < 1) then
-				amount = 0
-			else
+			amount = _detalhes:ContainerSortHeal (conteudo, #conteudo, keyName)
+			if (amount > 0) then
 				instancia.top = conteudo[1][keyName]
-				amount = #conteudo
 			end
 
 			for i = 1, amount do
@@ -246,7 +250,7 @@ function atributo_heal:RefreshWindow (instancia, tabela_do_combate, forcar, expo
 		else
 			if (keyName == "last_hps") then --> hps
 				local combat_time = tabela_do_combate:GetCombatTime()
-				atributo_heal:ContainerRefreshHps (conteudo, combat_time)
+				atributo_heal:ContainerRefreshHps (conteudo, combat_time, instancia)
 			end
 
 			_detalhes.SortGroupHeal (conteudo, keyName)
@@ -319,6 +323,9 @@ function atributo_heal:RefreshWindow (instancia, tabela_do_combate, forcar, expo
 			end
 		else
 			myPos = showing._NameIndexTable [_detalhes.playername]
+		end
+		if (myPos and myPos > amount) then
+			myPos = nil
 		end
 	end
 
@@ -471,7 +478,10 @@ function atributo_heal:AtualizaBarra (instancia, barras_container, qual_barra, l
 	self.colocacao = lugar --> salva qual a coloca��o do jogador no objeto dele
 
 	local healing_total = self.total --> total de dano que este jogador deu
-	local hps
+	local elapsed = info.GetActorTime (self, instancia, combat_time)
+	local hps = elapsed > 0 and healing_total / elapsed or 0
+	esta_barra.hps = hps
+	self.last_hps = hps
 	local instancia_top = instancia.top
 
 	--local porcentagem = self [keyName] / total * 100
@@ -482,30 +492,6 @@ function atributo_heal:AtualizaBarra (instancia, barras_container, qual_barra, l
 		porcentagem = _cstr ("%.1f", self [keyName] / total * 100)
 	elseif (percentage_type == 2) then
 		porcentagem = _cstr ("%.1f", self [keyName] / instancia_top * 100)
-	end
-
-	if ((_detalhes.time_type == 2 and self.grupo) or (not _detalhes.capture_real.heal and not _detalhes.capture_real.aura) or instancia.segmento == -1) then
-		local elapsed = combat_time
-		if (instancia.segmento == -1 and elapsed == 0) then
-			local p = _detalhes.tabela_vigente (2, self.nome)
-			if (p) then elapsed = p:Tempo() end
-		end
-		hps = elapsed > 0 and healing_total / elapsed or 0
-		self.last_hps = hps
-	else -- /dump _detalhes:GetCombat (2)(1, "Ditador").on_hold
-		if (not self.on_hold) then
-			local elapsed = self:Tempo()
-			hps = elapsed > 0 and healing_total / elapsed or 0 --calcula o dps deste objeto
-			self.last_hps = hps --salva o dps dele
-		else
-			hps = self.last_hps
-
-			if (hps == 0) then --> n�o calculou o dps dele ainda mas entrou em standby
-				local elapsed = self:Tempo()
-				hps = elapsed > 0 and healing_total / elapsed or 0
-				self.last_hps = hps
-			end
-		end
 	end
 
 	-- >>>>>>>>>>>>>>> texto da direita
@@ -562,7 +548,7 @@ function atributo_heal:AtualizaBarra (instancia, barras_container, qual_barra, l
 			esta_barra.texto_direita:SetText (rightText)
 		end
 
-		esta_porcentagem = _math_floor ((hps/instancia_top) * 100)
+		esta_porcentagem = _math_floor (info.Percent (self.last_hps, instancia_top))
 
 	elseif (sub_atributo == 3) then --> mostrando overall
 
@@ -668,6 +654,18 @@ local r, g, b
 local barAlha = .6
 
 ---------> HEALING TAKEN
+local function healingFromSource (source, target)
+	-- Owner targets include pet healing, but healing_from lists the pets separately.
+	if (not source.pets or #source.pets == 0) then
+		return source.targets[target] or 0
+	end
+	local total = 0
+	for _, spell in _pairs (source.spells._ActorTable) do
+		total = total + (spell.targets[target] or 0)
+	end
+	return total
+end
+
 function atributo_heal:ToolTip_HealingTaken (instancia, numero, barra, keydown)
 
 	local owner = self.owner
@@ -688,9 +686,8 @@ function atributo_heal:ToolTip_HealingTaken (instancia, numero, barra, keydown)
 	for nome, _ in _pairs (curadores) do --> agressores seria a lista de nomes
 		local este_curador = showing._ActorTable[showing._NameIndexTable[nome]]
 		if (este_curador) then --> checagem por causa do total e do garbage collector que n�o limpa os nomes que deram dano
-			local alvos = este_curador.targets
-			local este_alvo = alvos [self.nome]
-			if (este_alvo and este_alvo > 0) then
+			local este_alvo = healingFromSource (este_curador, self.nome)
+			if (este_alvo > 0) then
 				meus_curadores [#meus_curadores+1] = {nome, este_alvo, este_curador.classe}
 			end
 		end
@@ -931,17 +928,10 @@ function atributo_heal:ToolTip_HealingDone (instancia, numero, barra, keydown)
 				local my_self = instancia.showing [class_type]:PegarCombatente (nil, nome)
 
 				if (my_self) then
-					local meu_tempo
-					if (_detalhes.time_type == 1 or not self.grupo) then
-						meu_tempo = my_self:Tempo()
-					elseif (_detalhes.time_type == 2) then
-						meu_tempo = instancia.showing:GetCombatTime()
-					end
-
 					if (instancia.sub_atributo == 3) then
 						totais [#totais+1] = {nome, my_self.totalover, my_self.total_without_pet}
 					else
-						totais [#totais+1] = {nome, my_self.total_without_pet, meu_tempo > 0 and my_self.total_without_pet / meu_tempo or 0}
+						totais [#totais+1] = {nome, my_self.total_without_pet, duration and duration > 0 and my_self.total_without_pet / duration or 0}
 					end
 
 				end
@@ -979,13 +969,14 @@ function atributo_heal:ToolTip_HealingDone (instancia, numero, barra, keydown)
 				end
 
 				local n = _table [1]:gsub (("%s%<.*"), "")
+				local contribution = info.Percent (_table [2], ActorTotal)
 				if (instancia.sub_atributo == 3) then --overheal
-					GameCooltip:AddLine (_cstr ("%s (|cFFFF3333%d%%|r):", n, _math_floor ( (_table [2] / (_table [2] + _table [3])) * 100)), _cstr ("%s (%d%%)", FormatTooltipNumber (_,  _math_floor (_table [2])), _math_floor ( (_table [2] / (_table [2] + _table [3])) * 100)))
-
+					local ratio = info.Percent (_table [2], _table [2] + _table [3])
+					GameCooltip:AddLine (_cstr ("%s (|cFFFF3333%d%%|r):", n, _math_floor (ratio)), _cstr ("%s (%.1f%%)", FormatTooltipNumber (_, _math_floor (_table [2])), contribution))
 				elseif (instancia.sub_atributo == 2) then --hps
-					GameCooltip:AddLine (n, _cstr ("%s (%d%%)", FormatTooltipNumber (_,  _math_floor (_table [3])), _math_floor (_table [2]/self.total*100)))
+					GameCooltip:AddLine (n, _cstr ("%s (%.1f%%)", FormatTooltipNumber (_, _math_floor (_table [3])), contribution))
 				else
-					GameCooltip:AddLine (n, _cstr ("%s (%d%%)", FormatTooltipNumber (_, _table [2]), _math_floor (_table [2]/self.total*100)))
+					GameCooltip:AddLine (n, _cstr ("%s (%.1f%%)", FormatTooltipNumber (_, _table [2]), contribution))
 				end
 				_detalhes:AddTooltipBackgroundStatusbar()
 				GameCooltip:AddIcon ([[Interface\AddOns\Details\images\classes_small]], 1, 1, icon_size.W, icon_size.H, 0.25, 0.49609375, 0.75, 1)
@@ -1051,9 +1042,8 @@ function atributo_heal:MontaInfoHealTaken()
 	for nome, _ in _pairs (curandeiros) do
 		este_curandeiro = showing._ActorTable[showing._NameIndexTable[nome]]
 		if (este_curandeiro) then
-			local alvos = este_curandeiro.targets
-			local este_alvo = alvos [self.nome]
-			if (este_alvo) then
+			local este_alvo = healingFromSource (este_curandeiro, self.nome)
+			if (este_alvo > 0) then
 				meus_curandeiros [#meus_curandeiros+1] = {nome, este_alvo, info.Percent (este_alvo, healing_taken), este_curandeiro.classe}
 			end
 		end
@@ -1369,13 +1359,13 @@ function atributo_heal:MontaDetalhesHealingTaken (nome, barra)
 
 	local actor = info.jogador.nome
 
-	local total = este_curandeiro.targets [actor]
-	if (not total or total <= 0) then return end
+	local total = healingFromSource (este_curandeiro, actor)
+	if (total <= 0) then return end
 
 	local minhas_magias = {}
 
 	for spellid, tabela in _pairs (conteudo) do --> da foreach em cada spellid do container
-		if (tabela.targets [actor]) then
+		if (tabela.targets [actor] and tabela.targets [actor] > 0) then
 			local _nome, _, _icone = info.GetSpellInfo (spellid)
 			_table_insert (minhas_magias, {spellid, tabela.targets [actor], tabela.targets [actor] / total*100, _nome, _icone})
 		end
@@ -1458,7 +1448,6 @@ function atributo_heal:MontaDetalhesHealingDone (spellid, barra)
 
 	--> GERAL
 		local media = total_hits > 0 and esta_magia.total / total_hits or 0
-		local hits_per_second = meu_tempo > 0 and total_hits / meu_tempo or 0
 
 		local this_hps = nil
 		if (esta_magia.counter > esta_magia.c_amt) then
@@ -1534,7 +1523,7 @@ function atributo_heal:MontaDetalhesHealingDone (spellid, barra)
 			t1[4] = Loc ["STRING_MINIMUM_SHORT"] .. ": " .. _detalhes:comma_value (esta_magia.n_min)
 			t1[5] = Loc ["STRING_MAXIMUM_SHORT"] .. ": " .. _detalhes:comma_value (esta_magia.n_max)
 			t1[6] = Loc ["STRING_AVERAGE"] .. ": " .. _detalhes:comma_value (media_normal)
-			t1[7] = Loc ["STRING_HPS"] .. ": " .. _detalhes:comma_value (media_normal * hits_per_second)
+			t1[7] = Loc ["STRING_HPS"] .. ": " .. _detalhes:comma_value (meu_tempo > 0 and normal_curado / meu_tempo or 0)
 			t1[8] = normal_hits .. " / ".. _cstr ("%.1f", normal_hits/total_hits*100) .. "%"
 
 		end
@@ -1542,7 +1531,7 @@ function atributo_heal:MontaDetalhesHealingDone (spellid, barra)
 	--> CRITICO
 		if (esta_magia.c_amt > 0) then
 			local media_critico = esta_magia.c_curado/esta_magia.c_amt
-			local crit_hps = media_critico * hits_per_second
+			local crit_hps = meu_tempo > 0 and esta_magia.c_curado / meu_tempo or 0
 
 			data[#data+1] = t2
 			critical_table.p = esta_magia.c_amt/total_hits*100
@@ -1654,6 +1643,8 @@ end
 			--> criar uma shadow desse ator se ainda n�o tiver uma
 				local overall_cura = host_combat [2]
 				local shadow = overall_cura:GetShadowOf (actor, true)
+				shadow.ownerName = actor.ownerName or shadow.ownerName
+				shadow.grupo = actor.grupo or shadow.grupo
 
 			--> restaura a meta e indexes ao ator
 				if (not no_refresh) then

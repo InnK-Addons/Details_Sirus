@@ -102,6 +102,33 @@ end
 local power_table = {0, 1, 3, 6, 2, 12}
 atributo_energy.power_types = power_table
 
+function atributo_energy:GetPowerSources (instance, spellid)
+	local powerType = power_table[instance.sub_atributo]
+	local sources = {}
+	for _, actor in _ipairs (instance.showing[class_type]._ActorTable) do
+		local data = actor:GetPowerData (powerType)
+		local amount = data and data.targets[self.nome]
+		if amount then
+			local spells = data.spells._ActorTable
+			if spellid then
+				local spell = spells[spellid]
+				amount = spell and spell.targets[self.nome] or 0
+			elseif #actor.pets > 0 then
+				-- The owner's target total includes pets, which have their own source rows.
+				amount = 0
+				for _, spell in _pairs (spells) do
+					amount = amount + (spell.targets[self.nome] or 0)
+				end
+			end
+			if amount > 0 then
+				sources[#sources+1] = {actor.nome, amount, actor.classe}
+			end
+		end
+	end
+	_table_sort (sources, _detalhes.Sort2)
+	return sources
+end
+
 local function sort_energy (a, b)
 	if a.report_value == b.report_value then
 		return a.nome < b.nome
@@ -488,29 +515,8 @@ function atributo_energy:ToolTipRegenRecebido (instancia, numero, barra, keydown
 	end
 
 	--> players
-	reset_tooltips_table()
-	i = 1
-
-	for index, actor in _ipairs (container._ActorTable) do
-		local data = actor:GetPowerData (selected.powertype)
-		if data then
-
-			local on_self = data.targets [name]
-			if (on_self) then
-				local t = energy_tooltips_table [i]
-				if (not t) then
-					energy_tooltips_table [i] = {}
-					t = energy_tooltips_table [i]
-				end
-				t[1], t[2], t[3] = actor.nome, on_self, actor.classe
-				i = i + 1
-			end
-
-		end
-	end
-
-	i = i - 1
-	_table_sort (energy_tooltips_table, _detalhes.Sort2)
+	local sources = self:GetPowerSources (instancia)
+	i = #sources
 
 	_detalhes:AddTooltipSpellHeaderText (Loc ["STRING_PLAYERS"], headerColor, i, [[Interface\HELPFRAME\HelpIcon-HotIssues]], 0.21875, 0.78125, 0.21875, 0.78125)
 
@@ -535,7 +541,7 @@ function atributo_energy:ToolTipRegenRecebido (instancia, numero, barra, keydown
 
 	for o = 1, math.min (i, max) do
 
-		local source = energy_tooltips_table [o]
+		local source = sources [o]
 
 		if (source [2] < 1) then
 			break
@@ -559,19 +565,20 @@ function atributo_energy:ToolTipRegenRecebido (instancia, numero, barra, keydown
 	--> player generators
 	local allGeneratorSpells = {}
 	local allGenerated = 0
-	for spellid, spellObject in _pairs (self.spells._ActorTable) do
+	for spellid, spellObject in _pairs (selected.spells._ActorTable) do
 		allGeneratorSpells[#allGeneratorSpells+1] = {spellObject, spellObject.total}
 		allGenerated = allGenerated + spellObject.total
 	end
 
-	table.sort (allGeneratorSpells, _detalhes.Sort2)
+	if allGenerated <= 0 then return true end
+	_table_sort (allGeneratorSpells, _detalhes.Sort2)
 
-	_detalhes:AddTooltipSpellHeaderText (self.nome .. " Generators", headerColor, #allGeneratorSpells, [[Interface\HELPFRAME\HelpIcon-HotIssues]], 0.21875, 0.78125, 0.21875, 0.78125)
+	_detalhes:AddTooltipSpellHeaderText (Loc ["STRING_SPELLS"] .. " (" .. self.nome .. ")", headerColor, #allGeneratorSpells, [[Interface\HELPFRAME\HelpIcon-HotIssues]], 0.21875, 0.78125, 0.21875, 0.78125)
 	_detalhes:AddTooltipHeaderStatusbar (r, g, b, 1)
 
 	for i = 1, #allGeneratorSpells do
 		local thisGenerator = allGeneratorSpells [i]
-		local spellName, _, spellIcon = GetSpellInfo (thisGenerator[1].id)
+		local spellName, _, spellIcon = _GetSpellInfo (thisGenerator[1].id)
 		GameCooltip:AddLine (spellName, FormatTooltipNumber (_,  thisGenerator[2]) .. " (" .. _cstr ("%.1f", (thisGenerator[2] / allGenerated) * 100).."%)")
 		GameCooltip:AddIcon (spellIcon, nil, nil, icon_size.W, icon_size.H, .1, .9, .1, .9)
 		_detalhes:AddTooltipBackgroundStatusbar()
@@ -584,14 +591,14 @@ end
 
 ---------> DETALHES BIFURCA��O
 function atributo_energy:MontaInfo()
-	if (info.sub_atributo <= 4) then
+	if power_table[info.sub_atributo] then
 		return self:MontaInfoRegenRecebido()
 	end
 end
 
 ---------> DETALHES bloco da direita BIFURCA��O
 function atributo_energy:MontaDetalhes (spellid, barra)
-	if (info.sub_atributo <= 4) then
+	if power_table[info.sub_atributo] then
 		return self:MontaDetalhesRegenRecebido (spellid, barra)
 	end
 end
@@ -649,11 +656,12 @@ function atributo_energy:MontaInfoRegenRecebido()
 
 	local amt = i
 
+	gump:JI_AtualizaContainerBarras (amt)
 	if (amt < 1) then
+		gump:JI_AtualizaContainerAlvos (0)
 		return true
 	end
 
-	gump:JI_AtualizaContainerBarras (amt)
 	local max_ = energy_tooltips_table [1][2]
 
 	for index, tabela in _ipairs (energy_tooltips_table) do
@@ -679,37 +687,12 @@ function atributo_energy:MontaInfoRegenRecebido()
 
 	--> players:
 
-	reset_tooltips_table()
-	i = 1
-
-	for index, actor in _ipairs (container._ActorTable) do
-		local data = actor:GetPowerData (selected.powertype)
-		if data then
-
-			local on_self = data.targets [my_name]
-			if (on_self) then
-				local t = energy_tooltips_table [i]
-				if (not t) then
-					energy_tooltips_table [i] = {}
-					t = energy_tooltips_table [i]
-				end
-				t[1], t[2], t[3] = actor.nome, on_self, actor.classe
-				i = i + 1
-			end
-
-		end
-	end
-
-	i = i - 1
-	_table_sort (energy_tooltips_table, _detalhes.Sort2)
-
-	local amt_fontes = i
-	gump:JI_AtualizaContainerAlvos (amt_fontes)
-
-	local max_fontes = energy_tooltips_table[1][2]
+	local sources = self:GetPowerSources (instancia)
+	gump:JI_AtualizaContainerAlvos (#sources)
+	local max_fontes = sources[1] and sources[1][2] or 0
 
 	local barra
-	for index, tabela in _ipairs (energy_tooltips_table) do
+	for index, tabela in _ipairs (sources) do
 
 		if (tabela [2] < 1) then
 			break
@@ -741,37 +724,14 @@ function atributo_energy:MontaDetalhesRegenRecebido (nome, barra)
 		barra:Hide()
 	end
 
-	local sources = {}
-
 	local barras = info.barras3
 	local instancia = info.instancia
-
-	local tabela_do_combate = info.instancia.showing
-	local container = tabela_do_combate [class_type]
 
 	local selected = self:GetPowerData (power_table[instancia.sub_atributo])
 	if not selected or selected.received <= 0 then return end
 	local total_regenerado = selected.received
 
-	local spellid = nome
-	local who_name = self.nome
-
-	--> who is regenerating with the spell -> nome
-
-	for index, actor in _ipairs (container._ActorTable) do
-		local data = actor:GetPowerData (selected.powertype)
-		if data then
-			local spell = data.spells._ActorTable [spellid]
-			if (spell) then
-				local on_self = spell.targets [who_name]
-				if (on_self) then
-					sources [#sources+1] = {actor.nome, on_self, actor.classe}
-				end
-			end
-		end
-	end
-
-	_table_sort (sources, _detalhes.Sort2)
+	local sources = self:GetPowerSources (instancia, nome)
 	local max_ = sources [1] and sources [1][2] or 0
 
 	local barra

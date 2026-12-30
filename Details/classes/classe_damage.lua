@@ -353,13 +353,14 @@
 --> special cases
 
 	-- dps (calculate dps for actors)
-	function atributo_damage:ContainerRefreshDps (container, combat_time)
+	function atributo_damage:ContainerRefreshDps (container, combat_time, instance)
 		local total = 0
-		local use_combat_time = _detalhes.time_type == 2 or not _detalhes:CaptureGet ("damage")
 		for _, actor in _ipairs (container) do
-			local elapsed = use_combat_time and actor.grupo and combat_time or actor:Tempo()
+			local elapsed = info.GetActorTime (actor, instance, combat_time)
 			actor.last_dps = elapsed > 0 and actor.total / elapsed or 0
-			total = total + actor.last_dps
+			if (not actor.owner and not actor.ownerName) then
+				total = total + actor.last_dps
+			end
 		end
 		return total
 	end
@@ -380,67 +381,46 @@
 		end
 	end
 
-	function _detalhes:GetDamageTakenBySpellTargets (combat, from_spell)
-		local from_spellname = from_spell and GetSpellInfo (from_spell)
-		local Targets, index, spell_name_cache = {}, {}, {}
-
-		local is_custom_spell = false
-		for _, spellcustom in _ipairs (_detalhes.savedCustomSpells) do
-			if (spellcustom[1] == from_spell) then
-				is_custom_spell = true
+	-- Rows and their target breakdown must use the same sources and display names.
+	local function for_each_damage_taken_spell (combat, add)
+		local names = {}
+		local function record (actor, id, amount, school)
+			if (amount and amount >= 1) then
+				local name = names [id] or _GetSpellInfo (id)
+				names [id] = name
+				add (actor, id, name, amount, school)
 			end
 		end
 
-		local spell_name = function (spellid)
-			local spellname = spell_name_cache [spellid]
-			if (spellname == nil) then
-				spellname = GetSpellInfo (spellid) or false
-				spell_name_cache [spellid] = spellname
-			end
-			return spellname
-		end
-
-		local player_actor = function (name)
-			local damage_actor, heal_actor = combat (1, name), combat (2, name)
-			if ((damage_actor and damage_actor:IsPlayer()) or (heal_actor and heal_actor:IsPlayer())) then
-				return damage_actor or heal_actor
-			end
-		end
-
-		local add_targets = function (targets)
-			for targetname, amount in _pairs (targets) do
-				local actor = player_actor (targetname)
-				if (actor) then
-					add_dtbs_target (Targets, index, targetname, amount, actor)
-				end
-			end
-		end
-
-		for _, character in _ipairs (combat:GetActorList (DETAILS_ATTRIBUTE_DAMAGE)) do
-			for playername, ff_table in _pairs (character.friendlyfire) do
-				for spellid, amount in _pairs (ff_table.spells) do
-					if ((is_custom_spell and spellid == from_spell) or (not is_custom_spell and spell_name (spellid) == from_spellname)) then
-						local actor = player_actor (playername)
-						if (actor) then
-							add_dtbs_target (Targets, index, playername, amount, actor)
+		for _, actor in _ipairs (combat:GetActorList (DETAILS_ATTRIBUTE_DAMAGE)) do
+			if (actor:IsPlayer()) then
+				for source_name in _pairs (actor.damage_from) do
+					local source = combat (1, source_name)
+					if (source) then
+						for id, spell in _pairs (source:GetSpellList()) do
+							record (actor, id, spell.targets [actor.nome], spell.spellschool)
+						end
+						-- Friendly fire is recorded separately from regular hits, including PvP.
+						local friendly = source.friendlyfire [actor.nome]
+						if (friendly) then
+							for id, amount in _pairs (friendly.spells) do
+								record (actor, id, amount)
+							end
 						end
 					end
 				end
 			end
-
-			local spell = character.spells._ActorTable [from_spell]
-			if (spell) then
-				add_targets (spell.targets)
-			end
-
-			if (not is_custom_spell) then
-				for spellid, other_spell in _pairs (character.spells._ActorTable) do
-					if (spellid ~= from_spell and spell_name (spellid) == from_spellname) then
-						add_targets (other_spell.targets)
-					end
-				end
-			end
 		end
+	end
+
+	function _detalhes:GetDamageTakenBySpellTargets (combat, from_spell)
+		local from_spellname = from_spell and _GetSpellInfo (from_spell)
+		local Targets, index = {}, {}
+		for_each_damage_taken_spell (combat, function (actor, id, name, amount)
+			if (name == from_spellname) then
+				add_dtbs_target (Targets, index, actor.nome, amount, actor)
+			end
+		end)
 
 		_table_sort (Targets, _detalhes.Sort2)
 		local total = 0
@@ -1362,106 +1342,19 @@ function atributo_damage:RefreshWindow (instancia, tabela_do_combate, forcar, ex
 		local bs_index, total = 0, 0
 		wipe (bs_index_table)
 
-		local combat = tabela_do_combate
-		local AllDamageCharacters = combat:GetActorList (DETAILS_ATTRIBUTE_DAMAGE)
-		local spell_name_cache = {}
-
-		--> do a loop amoung the actors
-		for index, character in _ipairs (AllDamageCharacters) do
-
-			--> is the actor a player?
-			if (character:IsPlayer()) then
-
-				for source_name, _ in _pairs (character.damage_from) do
-
-					local source = combat (1, source_name)
-
-					if (source) then
-						--> came from an enemy
-						if (not source:IsPlayer()) then
-
-							local AllSpells = source:GetSpellList()
-							for spellid, spell in _pairs (AllSpells) do
-								local on_player = spell.targets [character.nome]
-
-								if (on_player and on_player >= 1) then
-
-									local spellname = spell_name_cache[spellid]
-									if spellname == nil then
-										spellname = _GetSpellInfo (spellid)
-										spell_name_cache[spellid] = spellname or false
-									end
-									if (spellname) then
-										local has_index = bs_index_table [spellname]
-										local this_spell
-										if (has_index) then
-											this_spell = bs_table [has_index]
-										else
-											bs_index = bs_index + 1
-											this_spell = bs_table [bs_index]
-											if (this_spell) then
-												this_spell [1] = spellid
-												this_spell [2] = 0
-												this_spell [3] = spell.spellschool or _detalhes.spell_school_cache [spellname] or 1
-												bs_index_table [spellname] = bs_index
-											else
-												this_spell = {spellid, 0, spell.spellschool or _detalhes.spell_school_cache [spellname] or 1}
-												bs_table [bs_index] = this_spell
-												bs_index_table [spellname] = bs_index
-											end
-										end
-										this_spell [2] = this_spell [2] + on_player
-										total = total + on_player
-									else
-										error ("error - no spell id for DTBS " .. spellid)
-									end
-								end
-							end
-
-						elseif (source:IsGroupPlayer()) then -- friendly fire
-
-							local AllSpells = source.friendlyfire [character.nome] and source.friendlyfire [character.nome].spells
-							if (AllSpells) then -- se n�o existir pode ter vindo de um pet, talvez
-								for spellid, on_player in _pairs (AllSpells) do
-									if (on_player and on_player >= 1) then
-
-										local spellname = spell_name_cache[spellid]
-										if spellname == nil then
-											spellname = _GetSpellInfo (spellid)
-											spell_name_cache[spellid] = spellname or false
-										end
-										if (spellname) then
-											local has_index = bs_index_table [spellname]
-											local this_spell
-											if (has_index) then
-												this_spell = bs_table [has_index]
-											else
-												bs_index = bs_index + 1
-												this_spell = bs_table [bs_index]
-												if (this_spell) then
-													this_spell [1] = spellid
-													this_spell [2] = 0
-													this_spell [3] = _detalhes.spell_school_cache [spellname] or 1
-													bs_index_table [spellname] = bs_index
-												else
-													this_spell = {spellid, 0, _detalhes.spell_school_cache [spellname] or 1}
-													bs_table [bs_index] = this_spell
-													bs_index_table [spellname] = bs_index
-												end
-											end
-											this_spell [2] = this_spell [2] + on_player
-											total = total + on_player
-										else
-											error ("error - no spell id for DTBS friendly fire " .. spellid)
-										end
-									end
-								end
-							end
-						end
-					end
-				end
+		for_each_damage_taken_spell (tabela_do_combate, function (actor, id, name, amount, school)
+			local index = bs_index_table [name]
+			if (not index) then
+				bs_index = bs_index + 1
+				index = bs_index
+				bs_index_table [name] = index
+				local row = bs_table [index] or {}
+				row [1], row [2], row [3] = id, 0, school or _detalhes.spell_school_cache [name] or 1
+				bs_table [index] = row
 			end
-		end
+			bs_table [index][2] = bs_table [index][2] + amount
+			total = total + amount
+		end)
 
 		local tsize = #bs_table
 		if (bs_index < tsize) then
@@ -1628,7 +1521,7 @@ function atributo_damage:RefreshWindow (instancia, tabela_do_combate, forcar, ex
 			--print (keyName)
 			if (keyName == "last_dps") then
 				local combat_time = tabela_do_combate:GetCombatTime()
-				total = atributo_damage:ContainerRefreshDps (conteudo, combat_time)
+				total = atributo_damage:ContainerRefreshDps (conteudo, combat_time, instancia)
 			elseif (keyName == "friendlyfire_total" or keyName == "damage_taken") then
 				for i = 1, amount do
 					total = total + conteudo[i][keyName]
@@ -1657,7 +1550,7 @@ function atributo_damage:RefreshWindow (instancia, tabela_do_combate, forcar, ex
 
 				if (keyName == "last_dps") then --> dps
 					local combat_time = tabela_do_combate:GetCombatTime()
-					atributo_damage:ContainerRefreshDps (conteudo, combat_time)
+					atributo_damage:ContainerRefreshDps (conteudo, combat_time, instancia)
 				end
 
 				if (#conteudo < 1) then
@@ -1679,7 +1572,7 @@ function atributo_damage:RefreshWindow (instancia, tabela_do_combate, forcar, ex
 			else
 				if (keyName == "last_dps") then --> dps
 					local combat_time = tabela_do_combate:GetCombatTime()
-					atributo_damage:ContainerRefreshDps (conteudo, combat_time)
+					atributo_damage:ContainerRefreshDps (conteudo, combat_time, instancia)
 				end
 
 				_table_sort (conteudo, _detalhes.SortKeyGroup)
@@ -1712,6 +1605,9 @@ function atributo_damage:RefreshWindow (instancia, tabela_do_combate, forcar, ex
 	end
 
 	if (exportar) then
+		if (keyName == "total") then
+			atributo_damage:ContainerRefreshDps (conteudo, tabela_do_combate:GetCombatTime(), instancia)
+		end
 		return total, keyName, instancia.top, amount
 	end
 
@@ -1931,7 +1827,10 @@ function atributo_damage:AtualizaBarra (instancia, barras_container, qual_barra,
 	self.colocacao = lugar --> salva no objeto qual a coloca��o mostrada
 
 	local damage_total = self.total --> total de dano que este jogador deu
-	local dps
+	local elapsed = info.GetActorTime (self, instancia, combat_time)
+	local dps = elapsed > 0 and damage_total / elapsed or 0
+	self.last_dps = dps
+	esta_barra.dps = dps
 	local instancia_top = instancia.top
 
 	local porcentagem
@@ -1941,31 +1840,6 @@ function atributo_damage:AtualizaBarra (instancia, barras_container, qual_barra,
 		porcentagem = _cstr ("%.1f", self [keyName] / total * 100)
 	elseif (percentage_type == 2) then
 		porcentagem = _cstr ("%.1f", self [keyName] / instancia_top * 100)
-	end
-
-	--> tempo da shadow n�o � calculado pela timemachine
-	if ( (_detalhes.time_type == 2 and self.grupo) or not _detalhes.capture_real.damage or instancia.segmento == -1) then
-		local elapsed = combat_time
-		if (instancia.segmento == -1 and elapsed == 0) then
-			local p = _detalhes.tabela_vigente (1, self.nome)
-			if (p) then elapsed = p:Tempo() end
-		end
-		dps = elapsed > 0 and damage_total / elapsed or 0
-		self.last_dps = dps
-	else
-		if (not self.on_hold) then
-			local elapsed = self:Tempo()
-			dps = elapsed > 0 and damage_total / elapsed or 0 --calcula o dps deste objeto
-			self.last_dps = dps --salva o dps dele
-		else
-			if (self.last_dps == 0) then --> n�o calculou o dps dele ainda mas entrou em standby
-				local elapsed = self:Tempo()
-				dps = elapsed > 0 and damage_total / elapsed or 0
-				self.last_dps = dps
-			else
-				dps = self.last_dps
-			end
-		end
 	end
 
 	-- >>>>>>>>>>>>>>> texto da direita
@@ -2055,7 +1929,7 @@ function atributo_damage:AtualizaBarra (instancia, barras_container, qual_barra,
 			esta_barra.texto_direita:SetText (rightText)
 		end
 
-		esta_porcentagem = _math_floor ((dps/instancia_top) * 100)
+		esta_porcentagem = _math_floor ((raw_dps/instancia_top) * 100)
 
 	elseif (sub_atributo == 3 or sub_atributo == 6) then
 
@@ -2447,14 +2321,14 @@ function atributo_damage:ToolTip_DamageDone (instancia, numero, barra, keydown)
 	--> habilidades
 	local icon_size = _detalhes.tooltip.icon_size
 	local icon_border = _detalhes.tooltip.icon_border_texcoord
+	local showDamage = instancia.sub_atributo == 1 or instancia.sub_atributo == 6
+	local duration = not showDamage and info.GetActorTime (self, instancia)
 
 	do
 		--> TOP HABILIDADES
 
 			--get variables
 			local ActorDamage = self.total
-			local showDamage = instancia.sub_atributo == 1 or instancia.sub_atributo == 6
-			local duration = not showDamage and info.GetActorTime (self, instancia)
 			local ActorSkillsContainer = self.spells._ActorTable
 			local ActorSkillsSortTable = {}
 
@@ -2575,14 +2449,8 @@ function atributo_damage:ToolTip_DamageDone (instancia, numero, barra, keydown)
 
 				local my_self = instancia.showing[class_type]:PegarCombatente (nil, nome)
 				if (my_self) then
-					local meu_tempo
-					if (_detalhes.time_type == 1 or not self.grupo) then
-						meu_tempo = my_self:Tempo()
-					elseif (_detalhes.time_type == 2) then
-						meu_tempo = instancia.showing:GetCombatTime()
-					end
 					local amount = my_self.total_without_pet
-					totais [#totais+1] = {nome, amount, meu_tempo > 0 and amount / meu_tempo or 0}
+					totais [#totais+1] = {nome, amount, duration and duration > 0 and amount / duration or 0}
 				end
 
 			else
@@ -2623,7 +2491,7 @@ function atributo_damage:ToolTip_DamageDone (instancia, numero, barra, keydown)
 				end
 
 				local n = _table [1]:gsub (("%s%<.*"), "")
-				if (instancia.sub_atributo == 1) then
+				if (showDamage) then
 					GameCooltip:AddLine (n, FormatTooltipNumber (_, _table [2]) .. " (" .. _math_floor (_table [2]/self.total*100) .. "%)")
 				else
 					GameCooltip:AddLine (n, FormatTooltipNumber (_,  _math_floor (_table [3])) .. " (" .. _math_floor (_table [2]/self.total*100) .. "%)")
@@ -3900,7 +3768,6 @@ function atributo_damage:MontaDetalhesDamageDone (spellid, barra, instancia)
 
 	--> GERAL
 		local media = total_hits > 0 and esta_magia.total / total_hits or 0
-		local hits_per_second = meu_tempo > 0 and total_hits / meu_tempo or 0
 
 		local this_dps = nil
 		if (esta_magia.counter > esta_magia.c_amt) then
@@ -3973,7 +3840,7 @@ function atributo_damage:MontaDetalhesDamageDone (spellid, barra, instancia)
 			t1[4] = Loc ["STRING_MINIMUM_SHORT"] .. ": " .. _detalhes:comma_value (esta_magia.n_min)
 			t1[5] = Loc ["STRING_MAXIMUM_SHORT"] .. ": " .. _detalhes:comma_value (esta_magia.n_max)
 			t1[6] = Loc ["STRING_AVERAGE"] .. ": " .. _detalhes:comma_value (media_normal)
-			t1[7] = Loc ["STRING_DPS"] .. ": " .. _detalhes:comma_value (media_normal * hits_per_second)
+			t1[7] = Loc ["STRING_DPS"] .. ": " .. _detalhes:comma_value (meu_tempo > 0 and normal_dmg / meu_tempo or 0)
 			t1[8] = normal_hits .. " [|cFFC0C0C0" .. _cstr ("%.1f", normal_hits/total_hits*100) .. "%|r]"
 
 		end
@@ -3981,7 +3848,7 @@ function atributo_damage:MontaDetalhesDamageDone (spellid, barra, instancia)
 	--> CRITICO
 		if (esta_magia.c_amt > 0) then
 			local media_critico = esta_magia.c_dmg/esta_magia.c_amt
-			local crit_dps = media_critico * hits_per_second
+			local crit_dps = meu_tempo > 0 and esta_magia.c_dmg / meu_tempo or 0
 
 			critical_table.p = esta_magia.c_amt/total_hits*100
 
@@ -4152,6 +4019,7 @@ end
 			shadow.boss_fight_component = actor.boss_fight_component or shadow.boss_fight_component
 			shadow.fight_component = actor.fight_component or shadow.fight_component
 			shadow.grupo = actor.grupo or shadow.grupo
+			shadow.ownerName = actor.ownerName or shadow.ownerName
 
 			--check if need to restore meta tables and indexes for this actor
 			if (not no_refresh) then

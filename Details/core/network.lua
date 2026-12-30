@@ -248,6 +248,8 @@ function _detalhes.network.Cloud_DataReceived (atributo, atributo_name, data)
 			if actor then
 				if atributo == 3 then
 					actor:SetCloudReceived (combat, powerType, row[2])
+				elseif atributo == 4 then
+					actor:SetCloudCounter (combat, atributo_name, row[2])
 				else
 					actor[atributo_name] = row[2]
 				end

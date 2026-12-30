@@ -1464,12 +1464,34 @@ ilvl_core:RegisterEvent ("COMBAT_PLAYER_LEAVE", "StartLoop")
 ilvl_core:RegisterEvent ("ZONE_TYPE_CHANGED", "StartLoop")
 
 local inspecting = {}
-ilvl_core.forced_inspects = {}
 
-function ilvl_core:HasQueuedInspec (unitName)
-	local guid = UnitGUID (unitName)
-	if (guid) then
-		return ilvl_core.forced_inspects [guid]
+function _detalhes.ilevel:GetActorUnit (guid, name)
+	if not C_GUID.IsPlayer(guid) then return end
+	if guid == UnitGUID("player") then return "player" end
+	if name and UnitGUID(name) == guid then return name end
+	if IsInGroup() then
+		local raid = IsInRaid()
+		local prefix = raid and "raid" or "party"
+		for i = 1, raid and GetNumGroupMembers() or GetNumSubgroupMembers() do
+			local unit = prefix .. i
+			if UnitGUID(unit) == guid then return unit end
+		end
+	end
+end
+
+function _detalhes.ilevel:GetTalentPoints (guid)
+	local first, second, third
+	if guid == UnitGUID("player") then
+		first = select(3, GetTalentTabInfo(1))
+		second = select(3, GetTalentTabInfo(2))
+		third = select(3, GetTalentTabInfo(3))
+	else
+		local tree
+		tree, first, second, third = LibGroupTalents:GetGUIDTalentSpec(guid)
+		if not tree then return end
+	end
+	if first and second and third then
+		return first .. " / " .. second .. " / " .. third
 	end
 end
 
@@ -1566,9 +1588,13 @@ inspect_frame:SetScript ("OnEvent", function (self, event, guid)
 	if unitid then
 		ilvl_core:CalcItemLevel (unitid, guid)
 	end
+	if t and t.callback then
+		t.callback(guid, unitid, t.param1)
+	end
 end)
 
 function ilvl_core:InspectTimeOut (guid)
+	if not inspecting[guid] then return end
 	inspecting [guid] = nil
 	ilvl_core.amt_inspecting = ilvl_core.amt_inspecting - 1
 end
@@ -1599,48 +1625,29 @@ function ilvl_core:Reset()
 	end
 end
 
-function ilvl_core:QueryInspect (unitName, callback, param1)
-	local unitid
+function ilvl_core:QueryInspect (unitName, callback, param1, guid)
+	guid = guid or UnitGUID(unitName)
+	local unitid = _detalhes.ilevel:GetActorUnit(guid, unitName)
+	if not unitid or InCombatLockdown() or UnitAffectingCombat("player") then
+		return false
+	end
 
-	if IsInGroup() then
-		DetailsFramework:GroupIterator(function(unit)
-			if GetUnitName(unit, true) == unitName then
-				unitid = unit
-			end
-		end)
+	if unitid == "player" then
+		cacheUnitSpec(unitid)
 	else
-		unitid = unitName
+		LibGroupTalents:RefreshTalentsByGUID(guid)
 	end
 
-	if (not unitid) then
-		return false
+	if not inspecting[guid] then
+		ilvl_core:GetItemLevel (unitid, guid, true)
 	end
-
-	local guid = UnitGUID (unitid)
-	if (not guid) then
-		return false
-	elseif (ilvl_core.forced_inspects [guid]) then
-		return true
+	local request = inspecting[guid]
+	if request then
+		request.callback, request.param1 = callback, param1
+	elseif callback then
+		callback(guid, unitid, param1)
 	end
-
-	if (inspecting [guid]) then
-		return true
-	end
-
-	ilvl_core.forced_inspects [guid] = {callback = callback, param1 = param1}
-	ilvl_core:GetItemLevel (unitid, guid, true)
-
-	if (ilvl_core.clear_queued_list) then
-		ilvl_core:CancelTimer (ilvl_core.clear_queued_list)
-	end
-	ilvl_core.clear_queued_list = ilvl_core:ScheduleTimer ("ClearQueryInspectQueue", 60)
-
-	return true
-end
-
-function ilvl_core:ClearQueryInspectQueue()
-	wipe (ilvl_core.forced_inspects)
-	ilvl_core.clear_queued_list = nil
+	return true, request ~= nil
 end
 
 function ilvl_core:Loop()
@@ -1746,15 +1753,14 @@ function _detalhes:GetSpecFromSerial (guid)
 end
 
 function _detalhes:LibGroupTalentsUpdated (event, guid, unit)
-	if (not self.track_specs or not guid or not unit or UnitGUID (unit) ~= guid) then
+	if (not guid or not unit or UnitGUID (unit) ~= guid) then
 		return
 	end
 
-	local _, class = UnitClass (unit)
-	local spec = DetailsFramework.GetSpecializationID (class, DetailsFramework.GetSpecialization (unit))
-	if (spec and self.class_specs_coords [spec]) then
-		self.cached_specs [guid] = spec
+	if self.track_specs then
+		cacheUnitSpec(unit)
 	end
+	self:RefreshActorTooltip(guid)
 end
 LibGroupTalents.RegisterCallback (_detalhes, "LibGroupTalents_Update", "LibGroupTalentsUpdated")
 

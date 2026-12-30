@@ -69,52 +69,48 @@
 				self.actived = false
 				self.actived_at = nil
 
-			elseif (spellName == "BUFF_UPTIME_IN" or spellName == "DEBUFF_UPTIME_IN") then
+			elseif (spellName == "BUFF_UPTIME_IN") then
+				if self.actived and self.actived_at then return end
 				self.actived = true
 				self.activedamt = self.activedamt + 1
 				self.appliedamt = self.appliedamt + 1
-
-				if (self.actived_at and self.actived and spellName == "DEBUFF_UPTIME_IN") then
-					--> ja esta ativo em outro mob e jogou num novo
-					self.uptime = self.uptime + _detalhes._tempo - self.actived_at
-					token.debuff_uptime = token.debuff_uptime + _detalhes._tempo - self.actived_at
-				end
-
 				self.actived_at = _detalhes._tempo
 
-			elseif (spellName == "DEBUFF_UPTIME_REFRESH") then
-				if (self.actived_at and self.actived) then
-					self.uptime = self.uptime + _detalhes._tempo - self.actived_at
+			elseif spellName == "DEBUFF_UPTIME_IN" or spellName == "DEBUFF_UPTIME_REFRESH" or spellName == "DEBUFF_UPTIME_OUT" then
+				-- Measure the union of active targets. A refresh can be the first event seen.
+				local target = serial and serial ~= "" and serial or nome
+				if not target then return end
+				local active = self.activeTargets or {}
+				if spellName == "DEBUFF_UPTIME_OUT" then
+					if not active[target] then return end
+					active[target] = nil
+					self.activedamt = self.activedamt - 1
+				elseif not active[target] then
+					active[target] = true
+					self.activedamt = self.activedamt + 1
+					if spellName == "DEBUFF_UPTIME_IN" then
+						self.appliedamt = self.appliedamt + 1
+					end
+				end
+				if spellName == "DEBUFF_UPTIME_REFRESH" then
 					self.refreshamt = self.refreshamt + 1
-					token.debuff_uptime = token.debuff_uptime + _detalhes._tempo - self.actived_at
 				end
-				self.actived_at = _detalhes._tempo
-				self.actived = true
-
-			elseif (spellName == "DEBUFF_UPTIME_OUT") then
-				if (self.actived_at and self.actived) then
-					self.uptime = self.uptime + _detalhes._tempo - self.actived_at
-					token.debuff_uptime = token.debuff_uptime + _detalhes._tempo - self.actived_at --> token = actor misc object
+				if self.actived_at then
+					local elapsed = _detalhes._tempo - self.actived_at
+					self.uptime = self.uptime + elapsed
+					token.debuff_uptime = token.debuff_uptime + elapsed
 				end
-
-				self.activedamt = self.activedamt - 1
-
-				if (self.activedamt == 0) then
-					self.actived = false
-					self.actived_at = nil
-				else
-					self.actived_at = _detalhes._tempo
-				end
+				self.actived = self.activedamt > 0
+				self.activeTargets = self.actived and active or nil
+				self.actived_at = self.actived and _detalhes._tempo or nil
 
 			end
 
 		elseif (token == "SPELL_INTERRUPT") then
 			self.counter = self.counter + 1
 
-			if (not self.interrompeu_oque [spellID]) then
-				self.interrompeu_oque [spellID] = 1
-			else
-				self.interrompeu_oque [spellID] = self.interrompeu_oque [spellID] + 1
+			if spellID then
+				self.interrompeu_oque [spellID] = (self.interrompeu_oque [spellID] or 0) + 1
 			end
 
 			--> target
@@ -128,10 +124,8 @@
 		elseif (token == "SPELL_DISPEL" or token == "SPELL_STOLEN") then
 			self.dispell = (self.dispell or 0) + 1
 
-			if (not self.dispell_oque [spellID]) then
-				self.dispell_oque [spellID] = 1
-			else
-				self.dispell_oque [spellID] = self.dispell_oque [spellID] + 1
+			if spellID then
+				self.dispell_oque [spellID] = (self.dispell_oque [spellID] or 0) + 1
 			end
 
 			--> target

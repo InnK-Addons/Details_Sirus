@@ -44,7 +44,7 @@ function habilidade_dano:NovaTabela(id, link, token)
 		targets = {}
 	}
 
-	if token == "SPELL_PERIODIC_DAMAGE" then
+	if token == "SPELL_PERIODIC_DAMAGE" or token == "SPELL_PERIODIC_MISSED" then
 		_detalhes:SpellIsDot(id)
 	end
 

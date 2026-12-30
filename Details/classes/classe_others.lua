@@ -108,6 +108,40 @@ function atributo_misc:CreateBuffTargetObject()
 	}
 end
 
+local counterEffects = {interrupt = "interrompeu_oque", dispell = "dispell_oque", cc_break = "cc_break_oque"}
+
+local function ensureCounter (actor, key)
+	local targets, spells = key .. "_targets", key .. "_spells"
+	actor[targets] = actor[targets] or {}
+	actor[spells] = actor[spells] or container_habilidades:NovoContainer (_detalhes.container_type.CONTAINER_MISC_CLASS)
+	local effects = counterEffects[key]
+	if effects then
+		actor[effects] = actor[effects] or {}
+	end
+end
+
+local function updateCounterTotals (combat, actor, key, amount)
+	-- These actions are already included in the owner's counter.
+	if (key == "interrupt" or key == "dispell") and (actor.owner or actor.ownerName) then return end
+	local totals = combat.totals[class_type]
+	totals[key] = totals[key] + amount
+	if actor.grupo then
+		local groupTotals = combat.totals_grupo[class_type]
+		groupTotals[key] = groupTotals[key] + amount
+	end
+end
+
+-- Group snapshots carry cumulative counts, with no spell or target details.
+function atributo_misc:SetCloudCounter (combat, key, value)
+	if key == "dead" then return end
+	local count = _math_floor (value)
+	local delta = count - _math_floor (self[key] or 0)
+	if delta <= 0 then return end
+	ensureCounter (self, key)
+	self[key] = count
+	updateCounterTotals (combat, self, key, delta)
+end
+
 local backgroundColor = {0, 0, 0, 1}
 local backgroud_bar_damage = {value = 100, texture = [[Interface\AddOns\Details\images\bar_serenity]], color = {1, 0, 0, 0.1}}
 --local backgroud_bar_heal = {value = 100, texture = [[Interface\AddOns\Details\images\bar_background]], color = {0, 0, 0, 1}}
@@ -499,8 +533,8 @@ function atributo_misc:ReportSingleDebuffUptimeLine (misc_actor, instance)
 	local combat_time = instance.showing:GetCombatTime()
 
 	for spellid, spell in _pairs (misc_actor.debuff_uptime_spells._ActorTable) do
-		local percent = spell.uptime / combat_time * 100
-		debuffs [#debuffs+1] = {spellid, {spell.uptime, percent}}
+		local uptime = _math_min (spell.uptime, combat_time)
+		debuffs [#debuffs+1] = {spellid, {uptime, info.Percent (uptime, combat_time)}}
 	end
 
 	_table_sort (debuffs, sort_buff_report)
@@ -642,10 +676,16 @@ function atributo_misc:RefreshWindow (instancia, tabela_do_combate, forcar, expo
 			end
 
 			--> pega o total ja aplicado na tabela do combate
-			total = tabela_do_combate.totals [class_type] [keyName]
+			if keyName == "buff_uptime" or keyName == "debuff_uptime" then
+				for i = 1, amount do
+					total = total + conteudo[i][keyName]
+				end
+			else
+				total = tabela_do_combate.totals [class_type] [keyName]
+			end
 
 			--> grava o total
-			instancia.top = conteudo[1][keyName]
+			instancia.top = _math_floor (conteudo[1][keyName] or 0)
 
 		elseif (modo == modo_GROUP) then --> mostrando GROUP
 
@@ -658,10 +698,10 @@ function atributo_misc:RefreshWindow (instancia, tabela_do_combate, forcar, expo
 						amount = index - 1
 						break
 					elseif (index == 1) then --> esse IF aqui, precisa mesmo ser aqui? n�o daria pra pega-lo com uma chave [1] nad grupo == true?
-						instancia.top = conteudo[1][keyName]
+						instancia.top = _math_floor (conteudo[1][keyName])
 					end
 
-					total = total + player[keyName]
+					total = total + _math_floor (player[keyName])
 				else
 					amount = index-1
 					break
@@ -777,7 +817,10 @@ function atributo_misc:AtualizaBarra (instancia, barras_container, qual_barra, l
 		porcentagem = porcentagem .. "%"
 	end
 
-	local rightText = meu_total .. bars_brackets[1] .. porcentagem .. bars_brackets[2]
+	local rightText = tostring (meu_total)
+	if porcentagem ~= "" then
+		rightText = rightText .. bars_brackets[1] .. porcentagem .. bars_brackets[2]
+	end
 	if (UsingCustomRightText) then
 		esta_barra.texto_direita:SetText (_string_replace (instancia.row_info.textR_custom_text, meu_total, "", porcentagem, self, instancia.showing, instancia, rightText))
 	else
@@ -858,7 +901,7 @@ function atributo_misc:ToolTipCC (instancia, numero, barra, keydown)
 		r, g, b = unpack (_detalhes.class_colors [self.classe])
 	end
 
-	local meu_total = self ["cc_break"]
+	local meu_total = _math_floor (self.cc_break)
 	local habilidades = self.cc_break_spells._ActorTable
 
 	--> habilidade usada para tirar o CC
@@ -903,6 +946,26 @@ function atributo_misc:ToolTipCC (instancia, numero, barra, keydown)
 	return true
 end
 
+local function collectActionSpells (actor, combat, key, counter)
+	local counts, rows = {}, {}
+	local function collect (source)
+		local spells = source and source[key]
+		if not spells then return end
+		for id, spell in _pairs (spells._ActorTable) do
+			counts[id] = (counts[id] or 0) + (spell[counter] or 0)
+		end
+	end
+	collect (actor)
+	for _, petName in _ipairs (actor.pets) do
+		collect (combat (class_type, petName))
+	end
+	for id, amount in _pairs (counts) do
+		rows[#rows+1] = {id, amount}
+	end
+	_table_sort (rows, _detalhes.Sort2)
+	return rows
+end
+
 function atributo_misc:ToolTipDispell (instancia, numero, barra, keydown)
 
 	local owner = self.owner
@@ -913,14 +976,9 @@ function atributo_misc:ToolTipDispell (instancia, numero, barra, keydown)
 	end
 
 	local meu_total = _math_floor (self ["dispell"])
-	local habilidades = self.dispell_spells._ActorTable
 
 --> habilidade usada para dispelar
-	local meus_dispells = {}
-	for _spellid, _tabela in _pairs (habilidades) do
-		meus_dispells [#meus_dispells+1] = {_spellid, _math_floor (_tabela.dispell)}
-	end
-	_table_sort (meus_dispells, _detalhes.Sort2)
+	local meus_dispells = collectActionSpells (self, instancia.showing, "dispell_spells", "dispell")
 
 	_detalhes:AddTooltipSpellHeaderText (Loc ["STRING_SPELLS"], headerColor, #meus_dispells, [[Interface\ICONS\Spell_Arcane_ArcaneTorrent]], 0.078125, 0.9375, 0.078125, 0.953125)
 	_detalhes:AddTooltipHeaderStatusbar (r, g, b, barAlha)
@@ -1007,7 +1065,7 @@ function atributo_misc:ToolTipDispell (instancia, numero, barra, keydown)
 
 				local my_self = instancia.showing[class_type]:PegarCombatente (nil, nome)
 				if (my_self and my_self.dispell) then
-					totais [#totais+1] = {nome, my_self.dispell}
+					totais [#totais+1] = {nome, _math_floor (my_self.dispell)}
 				end
 			else
 				quantidade [nome] = quantidade [nome]+1
@@ -1035,7 +1093,7 @@ function atributo_misc:ToolTipDispell (instancia, numero, barra, keydown)
 				end
 
 				local n = _table [1]:gsub (("%s%<.*"), "")
-				GameCooltip:AddLine (n, _math_floor(_table [2]) .. " (" .. _math_floor (_table [2]/self.dispell*100) .. "%)")
+				GameCooltip:AddLine (n, _table [2] .. " (" .. _math_floor (_table [2]/meu_total*100) .. "%)")
 				_detalhes:AddTooltipBackgroundStatusbar()
 				GameCooltip:AddIcon ([[Interface\AddOns\Details\images\classes_small]], 1, 1, 14, 14, 0.25, 0.49609375, 0.75, 1)
 			end
@@ -1049,6 +1107,32 @@ end
 local UnitReaction = UnitReaction
 local UnitDebuff = UnitDebuff
 
+local function closeActiveAuras (key)
+	local combat = _detalhes.tabela_vigente
+	local spellKey = key .. "_spells"
+	local total, groupTotal = 0, 0
+	for _, actor in _ipairs (combat[class_type]._ActorTable) do
+		local spells = actor[spellKey]
+		if spells then
+			for _, spell in _pairs (spells._ActorTable) do
+				if spell.actived and spell.actived_at then
+					local elapsed = _detalhes._tempo - spell.actived_at
+					spell.uptime = spell.uptime + elapsed
+					actor[key] = actor[key] + elapsed
+					spell.actived, spell.actived_at = false, nil
+					if key == "debuff_uptime" then
+						spell.activedamt, spell.activeTargets = 0, nil
+					end
+				end
+			end
+			total = total + actor[key]
+			if actor.grupo then groupTotal = groupTotal + actor[key] end
+		end
+	end
+	combat.totals[class_type][key] = total
+	combat.totals_grupo[class_type][key] = groupTotal
+end
+
 function _detalhes:CloseEnemyDebuffsUptime()
 	local combat = _detalhes.tabela_vigente
 	local misc_container = combat [4]._ActorTable
@@ -1057,9 +1141,12 @@ function _detalhes:CloseEnemyDebuffsUptime()
 		if (actor.boss_debuff) then
 			for target_name, target in _pairs (actor.debuff_uptime_targets) do
 				if (target.actived and target.actived_at) then
-					target.uptime = target.uptime + _detalhes._tempo - target.actived_at
-					actor.debuff_uptime = actor.debuff_uptime + _detalhes._tempo - target.actived_at
+					local elapsed = _detalhes._tempo - target.actived_at
+					target.uptime = target.uptime + elapsed
+					actor.debuff_uptime = actor.debuff_uptime + elapsed
+					updateCounterTotals (combat, actor, "debuff_uptime", elapsed)
 					target.actived = false
+					target.activedamt = 0
 					target.actived_at = nil
 				end
 			end
@@ -1072,23 +1159,7 @@ end
 function _detalhes:CatchRaidDebuffUptime (in_or_out) -- "DEBUFF_UPTIME_IN"
 
 	if (in_or_out == "DEBUFF_UPTIME_OUT") then
-		local combat = _detalhes.tabela_vigente
-		local misc_container = combat [4]._ActorTable
-
-		for _, actor in _ipairs (misc_container) do
-			if (actor.debuff_uptime) then
-				for spellid, spell in _pairs (actor.debuff_uptime_spells._ActorTable) do
-					if (spell.actived and spell.actived_at) then
-						spell.uptime = spell.uptime + _detalhes._tempo - spell.actived_at
-						actor.debuff_uptime = actor.debuff_uptime + _detalhes._tempo - spell.actived_at
-						spell.actived = false
-						spell.actived_at = nil
-					end
-				end
-			end
-		end
-
-		return
+		return closeActiveAuras ("debuff_uptime")
 	end
 
 	local cacheGetTime = GetTime()
@@ -1198,6 +1269,10 @@ end
 
 --called from control on leave / enter combat
 function _detalhes:CatchRaidBuffUptime (in_or_out)
+
+	if in_or_out == "BUFF_UPTIME_OUT" then
+		return closeActiveAuras ("buff_uptime")
+	end
 
 	if (_IsInRaid()) then
 
@@ -1381,7 +1456,7 @@ function atributo_misc:ToolTipDebuffUptime (instancia, numero, barra)
 	local _combat_time = instancia.showing:GetCombatTime()
 
 	for _spellid, _tabela in _pairs (minha_tabela) do
-		debuffs_usados [#debuffs_usados+1] = {_spellid, _tabela.uptime}
+		debuffs_usados [#debuffs_usados+1] = {_spellid, _math_min (_tabela.uptime, _combat_time)}
 	end
 	--_table_sort (debuffs_usados, Sort2Reverse)
 	_table_sort (debuffs_usados, _detalhes.Sort2)
@@ -1400,10 +1475,7 @@ function atributo_misc:ToolTipDebuffUptime (instancia, numero, barra)
 				local nome_magia, _, icone_magia = _GetSpellInfo (esta_habilidade[1])
 
 				local minutos, segundos = _math_floor (esta_habilidade[2]/60), _math_floor (esta_habilidade[2]%60)
-				if (esta_habilidade[2] >= _combat_time) then
-					--GameCooltip:AddLine (nome_magia, minutos .. "m " .. segundos .. "s" .. " (" .. _cstr ("%.1f", esta_habilidade[2] / _combat_time * 100) .. "%)", nil, "gray", "gray")
-					--GameCooltip:AddStatusBar (100, nil, 1, 0, 1, .3, false)
-				elseif (minutos > 0) then
+				if (minutos > 0) then
 					GameCooltip:AddLine (nome_magia, _cstr ("%dm %ds (%.1f%%)", minutos, segundos, esta_habilidade[2] / _combat_time * 100))
 					_detalhes:AddTooltipBackgroundStatusbar (false, esta_habilidade[2] / _combat_time * 100)
 				else
@@ -1655,19 +1727,13 @@ function atributo_misc:ToolTipInterrupt (instancia, numero, barra,keydown)
 		r, g, b = unpack (_detalhes.class_colors [self.classe])
 	end
 
-	local meu_total = self ["interrupt"]
-	local minha_tabela = self.interrupt_spells._ActorTable
+	local meu_total = _math_floor (self.interrupt)
 
 	local icon_size = _detalhes.tooltip.icon_size
 	local icon_border = _detalhes.tooltip.icon_border_texcoord
 
 --> habilidade usada para interromper
-	local meus_interrupts = {}
-
-	for _spellid, _tabela in _pairs (minha_tabela) do
-		meus_interrupts [#meus_interrupts+1] = {_spellid, _tabela.counter}
-	end
-	_table_sort (meus_interrupts, _detalhes.Sort2)
+	local meus_interrupts = collectActionSpells (self, instancia.showing, "interrupt_spells", "counter")
 
 	_detalhes:AddTooltipSpellHeaderText (Loc ["STRING_SPELLS"], headerColor, #meus_interrupts, _detalhes.tooltip_spell_icon.file, unpack (_detalhes.tooltip_spell_icon.coords))
 	_detalhes:AddTooltipHeaderStatusbar (r, g, b, barAlha)
@@ -1676,7 +1742,7 @@ function atributo_misc:ToolTipInterrupt (instancia, numero, barra,keydown)
 		for i = 1, _math_min (25, #meus_interrupts) do
 			local esta_habilidade = meus_interrupts[i]
 			local nome_magia, _, icone_magia = _GetSpellInfo (esta_habilidade[1])
-			GameCooltip:AddLine (nome_magia, esta_habilidade[2].." (".._cstr("%.1f", floor (esta_habilidade[2])/floor (meu_total)*100).."%)")
+			GameCooltip:AddLine (nome_magia, esta_habilidade[2].." (".._cstr("%.1f", esta_habilidade[2]/meu_total*100).."%)")
 			GameCooltip:AddIcon (icone_magia, nil, nil, icon_size.W, icon_size.H, icon_border.L, icon_border.R, icon_border.T, icon_border.B)
 			_detalhes:AddTooltipBackgroundStatusbar()
 		end
@@ -1699,7 +1765,7 @@ function atributo_misc:ToolTipInterrupt (instancia, numero, barra,keydown)
 		for i = 1, _math_min (25, #habilidades_interrompidas) do
 			local esta_habilidade = habilidades_interrompidas[i]
 			local nome_magia, _, icone_magia = _GetSpellInfo (esta_habilidade[1])
-			GameCooltip:AddLine (nome_magia, esta_habilidade[2].." (".._cstr("%.1f", floor (esta_habilidade[2])/floor (meu_total)*100).."%)")
+			GameCooltip:AddLine (nome_magia, esta_habilidade[2].." (".._cstr("%.1f", esta_habilidade[2]/meu_total*100).."%)")
 			GameCooltip:AddIcon (icone_magia, nil, nil, icon_size.W, icon_size.H, icon_border.L, icon_border.R, icon_border.T, icon_border.B)
 			_detalhes:AddTooltipBackgroundStatusbar()
 		end
@@ -1718,7 +1784,7 @@ function atributo_misc:ToolTipInterrupt (instancia, numero, barra,keydown)
 
 				local my_self = instancia.showing[class_type]:PegarCombatente (nil, nome)
 				if (my_self and my_self.interrupt) then
-					totais [#totais+1] = {nome, my_self.interrupt}
+					totais [#totais+1] = {nome, _math_floor (my_self.interrupt)}
 				end
 			else
 				quantidade [nome] = quantidade [nome]+1
@@ -1746,7 +1812,7 @@ function atributo_misc:ToolTipInterrupt (instancia, numero, barra,keydown)
 				end
 
 				local n = _table [1]:gsub (("%s%<.*"), "")
-				GameCooltip:AddLine (n, _table [2] .. " (" .. _math_floor (_table [2]/self.interrupt*100) .. "%)")
+				GameCooltip:AddLine (n, _table [2] .. " (" .. _math_floor (_table [2]/meu_total*100) .. "%)")
 				_detalhes:AddTooltipBackgroundStatusbar()
 				GameCooltip:AddIcon ([[Interface\AddOns\Details\images\classes_small]], 1, 1, 14, 14, 0.25, 0.49609375, 0.75, 1)
 			end
@@ -1972,19 +2038,13 @@ end
 		end
 
 
-	local sub_list = {"cc_break", "ress", "interrupt", "cooldowns_defensive", "dispell", "dead"}
-
-	--> subtract total from a combat table
-		function atributo_misc:subtract_total (combat_table)
-			for _, sub_attribute in _ipairs (sub_list) do
-				if (self [sub_attribute]) then
-					combat_table.totals [class_type][sub_attribute] = combat_table.totals [class_type][sub_attribute] - self [sub_attribute]
-					if (self.grupo) then
-						combat_table.totals_grupo [class_type][sub_attribute] = combat_table.totals_grupo [class_type][sub_attribute] - self [sub_attribute]
-					end
-				end
-			end
+function atributo_misc:subtract_total (combat_table)
+	for _, key in _ipairs (sub_attribute_keys) do
+		if self[key] then
+			updateCounterTotals (combat_table, self, key, -_math_floor (self[key]))
 		end
+	end
+end
 
 local somar_keys = function (habilidade, habilidade_tabela1)
 	for key, value in _pairs (habilidade) do
@@ -2013,22 +2073,14 @@ local somar_habilidades = function (container1, container2, what_key)
 	end
 end
 
-local connect_counter = function (shadow, actor, host_combat, key, what_key)
+local connect_counter = function (shadow, actor, host_combat, key)
+	local what_key = counterEffects[key]
 	local targets_key, spells_key = key .. "_targets", key .. "_spells"
-	if (not shadow [targets_key]) then
-		shadow [key] = 0
-		shadow [targets_key] = {}
-		shadow [spells_key] = container_habilidades:NovoContainer (_detalhes.container_type.CONTAINER_MISC_CLASS)
-		if (what_key) then
-			shadow [what_key] = {}
-		end
-	end
-
-	shadow [key] = shadow [key] + actor [key]
-	host_combat.totals[4][key] = host_combat.totals[4][key] + actor [key]
-	if (actor.grupo) then
-		host_combat.totals_grupo[4][key] = host_combat.totals_grupo[4][key] + actor [key]
-	end
+	ensureCounter (shadow, key)
+	-- GetOrderNumber adds a fractional tie-breaker to individual fights.
+	local amount = _math_floor (actor[key])
+	shadow[key] = (shadow[key] or 0) + amount
+	updateCounterTotals (host_combat, actor, key, amount)
 
 	somar_alvos (shadow [targets_key], actor [targets_key])
 	somar_habilidades (shadow [spells_key], actor [spells_key], what_key)
@@ -2070,32 +2122,19 @@ function atributo_misc:r_connect_shadow (actor, no_refresh, combat_object)
 
 	if (actor.cc_done) then
 		if (not shadow.cc_done_targets) then
-			shadow.cc_done = _detalhes:GetOrderNumber()
+			shadow.cc_done = 0
 			shadow.cc_done_targets = {}
 			shadow.cc_done_spells = container_habilidades:NovoContainer (_detalhes.container_type.CONTAINER_MISC_CLASS)
 		end
 
-		shadow.cc_done = shadow.cc_done + actor.cc_done
+		shadow.cc_done = shadow.cc_done + _math_floor (actor.cc_done)
 
 		somar_alvos (shadow.cc_done_targets, actor.cc_done_targets)
 		somar_habilidades (shadow.cc_done_spells, actor.cc_done_spells)
 	end
 
 	if (actor.cooldowns_defensive) then
-		if (not shadow.cooldowns_defensive_targets) then
-			shadow.cooldowns_defensive =  _detalhes:GetOrderNumber (actor.nome)
-			shadow.cooldowns_defensive_targets = {}
-			shadow.cooldowns_defensive_spells = container_habilidades:NovoContainer (_detalhes.container_type.CONTAINER_MISC_CLASS)
-		end
-
-		shadow.cooldowns_defensive = shadow.cooldowns_defensive + actor.cooldowns_defensive
-		host_combat.totals[4].cooldowns_defensive = host_combat.totals[4].cooldowns_defensive + actor.cooldowns_defensive
-		if (actor.grupo) then
-			host_combat.totals_grupo[4].cooldowns_defensive = host_combat.totals_grupo[4].cooldowns_defensive + actor.cooldowns_defensive
-		end
-
-		somar_alvos (shadow.cooldowns_defensive_targets, actor.cooldowns_defensive_targets)
-		somar_habilidades (shadow.cooldowns_defensive_spells, actor.cooldowns_defensive_spells)
+		connect_counter (shadow, actor, host_combat, "cooldowns_defensive")
 	end
 
 	if (actor.buff_uptime) then
@@ -2106,6 +2145,7 @@ function atributo_misc:r_connect_shadow (actor, no_refresh, combat_object)
 		end
 
 		shadow.buff_uptime = shadow.buff_uptime + actor.buff_uptime
+		updateCounterTotals (host_combat, actor, "buff_uptime", actor.buff_uptime)
 		somar_alvos (shadow.buff_uptime_targets, actor.buff_uptime_targets)
 		somar_habilidades (shadow.buff_uptime_spells, actor.buff_uptime_spells)
 	end
@@ -2128,6 +2168,7 @@ function atributo_misc:r_connect_shadow (actor, no_refresh, combat_object)
 		end
 
 		shadow.debuff_uptime = shadow.debuff_uptime + actor.debuff_uptime
+		updateCounterTotals (host_combat, actor, "debuff_uptime", actor.debuff_uptime)
 
 		for target_name, amount in _pairs (actor.debuff_uptime_targets) do
 			if (_type (amount) == "table") then --> boss debuff
@@ -2149,16 +2190,16 @@ function atributo_misc:r_connect_shadow (actor, no_refresh, combat_object)
 	end
 
 	if (actor.interrupt) then
-		connect_counter (shadow, actor, host_combat, "interrupt", "interrompeu_oque")
+		connect_counter (shadow, actor, host_combat, "interrupt")
 	end
 	if (actor.ress) then
 		connect_counter (shadow, actor, host_combat, "ress")
 	end
 	if (actor.dispell) then
-		connect_counter (shadow, actor, host_combat, "dispell", "dispell_oque")
+		connect_counter (shadow, actor, host_combat, "dispell")
 	end
 	if (actor.cc_break) then
-		connect_counter (shadow, actor, host_combat, "cc_break", "cc_break_oque")
+		connect_counter (shadow, actor, host_combat, "cc_break")
 	end
 
 	return shadow
@@ -2172,6 +2213,13 @@ end
 function _detalhes.refresh:r_atributo_misc (este_jogador, shadow)
 	_setmetatable (este_jogador, _detalhes.atributo_misc)
 	este_jogador.__index = _detalhes.atributo_misc
+
+	-- Older snapshots could have a number without the corresponding containers.
+	for _, key in _ipairs (sub_attribute_keys) do
+		if key ~= "dead" and este_jogador[key] then
+			ensureCounter (este_jogador, key)
+		end
+	end
 
 	--> refresh spell cast
 	if (este_jogador.spell_cast) then

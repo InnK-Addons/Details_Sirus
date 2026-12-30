@@ -86,18 +86,21 @@ local _
 
 			if (spellid) then
 
-				if (instance:GetCustomObject():IsSpellTarget()) then
+				local custom = instance:GetCustomObject()
+				if (custom:IsSpellTarget()) then
 					local targetname = actor.nome
 					local this_actor = combat (class_type, targetname)
+					local source = custom:GetSource()
+					if (source == "[player]") then source = _detalhes.playername end
 
 					if (this_actor) then
 						for name, _ in _pairs (this_actor [from_key]) do
 							local aggressor = combat (class_type, name)
-							if (aggressor) then
+							if (aggressor and (source == "[all]" or source == name or (source == "[raid]" and aggressor.grupo))) then
 								local spell = aggressor.spells._ActorTable [spellid]
 								if (spell) then
 									local on_me = spell.targets [targetname]
-									if (on_me) then
+									if (on_me and on_me > 0) then
 										GameCooltip:AddLine (aggressor.nome, FormatTooltipNumber (_, on_me))
 										_detalhes:AddTooltipBackgroundStatusbar()
 									end
@@ -193,72 +196,36 @@ local _
 -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 --> damagedone search
 
+	local function add_spell_target (class_type, name, amount, combat, instance_container)
+		if (not amount or amount <= 0) then return end
+		local target = combat (class_type, name)
+		if (not target) then return end
+
+		instance_container:AddValue (target, amount, true)
+		atributo_custom._TargetActorsProcessedTotal = atributo_custom._TargetActorsProcessedTotal + amount
+		if (not atributo_custom._TargetActorsProcessed [name]) then
+			atributo_custom._TargetActorsProcessed [name] = true
+			atributo_custom._TargetActorsProcessedAmt = atributo_custom._TargetActorsProcessedAmt + 1
+		end
+	end
+
 	function atributo_custom:damagedone (actor, source, target, spellid, combat, instance_container)
 
 		if (spellid) then --> spell is always damagedone
 			local spell = actor.spells._ActorTable [spellid]
 			if (spell) then
 				if (target) then
-					if (target == "[all]") then
-						for target_name, amount in _pairs (spell.targets) do
-							--> add amount
-
-							--> we need to pass a object here in order to get name and class, so we just get the main damage actor from the combat
-							instance_container:AddValue (combat (1, target_name), amount, true)
-							--
-							atributo_custom._TargetActorsProcessedTotal = atributo_custom._TargetActorsProcessedTotal + amount
-							--> add to processed container
-							if (not atributo_custom._TargetActorsProcessed [target_name]) then
-								atributo_custom._TargetActorsProcessed [target_name] = true
-								atributo_custom._TargetActorsProcessedAmt = atributo_custom._TargetActorsProcessedAmt + 1
+					if (target == "[all]" or target == "[raid]") then
+						for name, amount in _pairs (spell.targets) do
+							if (target == "[all]" or combat.raid_roster [name]) then
+								add_spell_target (actor.tipo, name, amount, combat, instance_container)
 							end
 						end
-						return 0, true
-
-					elseif (target == "[raid]") then
-						local roster = combat.raid_roster
-						for target_name, amount in _pairs (spell.targets) do
-							if (roster [target_name]) then
-								--> add amount
-								instance_container:AddValue (combat (1, target_name), amount, true)
-								atributo_custom._TargetActorsProcessedTotal = atributo_custom._TargetActorsProcessedTotal + amount
-								--> add to processed container
-								if (not atributo_custom._TargetActorsProcessed [target_name]) then
-									atributo_custom._TargetActorsProcessed [target_name] = true
-									atributo_custom._TargetActorsProcessedAmt = atributo_custom._TargetActorsProcessedAmt + 1
-								end
-							end
-						end
-						return 0, true
-
-					elseif (target == "[player]") then
-						local target_amount = spell.targets [_detalhes.playername]
-						if (target_amount) then
-							--> add amount
-							instance_container:AddValue (combat (1, _detalhes.playername), target_amount, true)
-							atributo_custom._TargetActorsProcessedTotal = atributo_custom._TargetActorsProcessedTotal + target_amount
-							--> add to processed container
-							if (not atributo_custom._TargetActorsProcessed [_detalhes.playername]) then
-								atributo_custom._TargetActorsProcessed [_detalhes.playername] = true
-								atributo_custom._TargetActorsProcessedAmt = atributo_custom._TargetActorsProcessedAmt + 1
-							end
-						end
-						return 0, true
-
 					else
-						local target_amount = actor.targets [target]
-						if (target_amount) then
-							--> add amount
-							instance_container:AddValue (combat (1, target), target_amount, true)
-							atributo_custom._TargetActorsProcessedTotal = atributo_custom._TargetActorsProcessedTotal + target_amount
-							--> add to processed container
-							if (not atributo_custom._TargetActorsProcessed [target]) then
-								atributo_custom._TargetActorsProcessed [target] = true
-								atributo_custom._TargetActorsProcessedAmt = atributo_custom._TargetActorsProcessedAmt + 1
-							end
-						end
-						return 0, true
+						local name = target == "[player]" and _detalhes.playername or target
+						add_spell_target (actor.tipo, name, spell.targets [name], combat, instance_container)
 					end
+					return 0, true
 				else
 					return spell.total
 				end

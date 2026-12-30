@@ -91,10 +91,31 @@ function Details:AbsorbDiagnostics(command)
 	self:Msg("/details absorbs   on / off / clear / ID")
 end
 
+local function removeEntry(key, list, index)
+	local entry = table.remove(list, index)
+	entry.pending = nil
+	if #list == 0 then active[key] = nil end
+end
+
+local function activeShields(key, time)
+	local list = active[key]
+	if list and time then
+		-- An aura removal may be missing from the combat log.
+		for i = #list, 1, -1 do
+			local entry = list[i]
+			local duration = shields[entry.spellid]
+			if duration and not entry.pending and time > entry.timestamp + duration then
+				removeEntry(key, list, i)
+			end
+		end
+	end
+	return active[key]
+end
+
 function parser:ApplyShield(time, serial, name, flags, guid, target, id, spell)
 	local key = targetKey(guid, target)
 	if not key or not time then return end
-	local list = active[key]
+	local list = activeShields(key, time)
 	if not list then
 		list = {}
 		active[key] = list
@@ -122,12 +143,6 @@ function parser:ApplyShield(time, serial, name, flags, guid, target, id, spell)
 		i = i - 1
 	end
 	list[i] = entry
-end
-
-local function removeEntry(key, list, index)
-	local entry = table.remove(list, index)
-	entry.pending = nil
-	if #list == 0 then active[key] = nil end
 end
 
 function parser:RemoveShield(serial, guid, target, id)
@@ -169,7 +184,7 @@ end
 
 function parser:heal_absorb(token, time, _, _, _, guid, name, flags, amount, school, attack, damage, overkill)
 	local key = targetKey(guid, name)
-	local list = active[key]
+	local list = activeShields(key, time)
 	local passive = willOfTheNecropolis(guid, name, amount, damage, overkill)
 	if list then
 		for i = 1, #list do

@@ -1968,8 +1968,23 @@ local set_bar_value = function(self, value)
 end
 
 -- ~talent ~icon
+local active_actor_icon
+local function get_actor_item_level(serial, unit)
+	local level = unit and C_Inspect.GetAvgItemLevel(unit)
+
+	if not level or level <= 0 then
+		local cached = _detalhes.ilevel:GetIlvl(serial)
+		level = cached and cached.ilvl
+	end
+	if type(level) == "number" and level > 0 then
+		return _math_floor(level)
+	end
+end
+
 local icon_frame_on_enter = function(self)
 	local actor = self.row.minha_tabela
+	self.showing, self.unitname, self.unitguid = nil, nil, nil
+	active_actor_icon = nil
 
 	if(self.row.icone_classe:GetTexture() ~= "") then
 		--self.row.icone_classe:SetSize(self.row.icone_classe:GetWidth()+1, self.row.icone_classe:GetWidth()+1)
@@ -1997,7 +2012,6 @@ local icon_frame_on_enter = function(self)
 			local name = actor:name()
 			local class = actor:class()
 			local spec = _detalhes.cached_specs[serial] or actor.spec
-			local ilvl = _detalhes.ilevel:GetIlvl(serial)
 
 			local icon_size = 20
 
@@ -2027,44 +2041,39 @@ local icon_frame_on_enter = function(self)
 			end
 			_detalhes:AddTooltipHeaderStatusbar()
 
-			local got_info
-			if(actor.serial)then
-				if(ilvl) then
-					local ilvla = ItemLevelMixIn:GetItemLevel(actor.serial)
-					if(ilvla)then
-						GameCooltip:AddLine("ILVL" .. ":" , ilvla and "|T:" .. 24 .. ":" .. 24 ..":0:0:64:64:4:60:4:60|t" .. _math_floor(ilvl.ilvl) or "|T:" .. 24 .. ":" .. 24 ..":0:0:64:64:4:60:4:60|t ??") --> Loc from GlobalStrings.lua
-						GameCooltip:AddIcon([[]], 1, 1, 1, 20)
-						_detalhes:AddTooltipBackgroundStatusbar()
-						got_info = true
-					end
-				else
-					local ilvla = ItemLevelMixIn:GetItemLevel(actor.serial)
-					if(ilvla)then
-						GameCooltip:AddLine("ILVL" .. ":" , ilvla)
-						GameCooltip:AddIcon([[]], 1, 1, 1, 20)
-						_detalhes:AddTooltipBackgroundStatusbar()
-						got_info = true
-					end
-					
-				end
+			local isPlayer = C_GUID.IsPlayer(serial)
+			local unit = isPlayer and _detalhes.ilevel:GetActorUnit(serial, name)
+			local ilvl = isPlayer and get_actor_item_level(serial, unit)
+			local talents = isPlayer and _detalhes.ilevel:GetTalentPoints(serial)
+			local height = 22
+			if(ilvl) then
+				GameCooltip:AddLine("ILVL:", ilvl)
+				GameCooltip:AddIcon([[]], 1, 1, 1, 20)
+				_detalhes:AddTooltipBackgroundStatusbar()
+				height = height + 20
 			end
 
-			if(got_info) then
-				GameCooltip:AddLine(TALENTS .. ":", Loc["STRING_QUERY_INSPECT_REFRESH"]) --> Loc from GlobalStrings.lua
+			if talents then
+				GameCooltip:AddLine(TALENTS .. ":", talents)
 				GameCooltip:AddIcon([[]], 1, 1, 1, 24)
 				_detalhes:AddTooltipBackgroundStatusbar()
+				height = height + 24
+			elseif isPlayer then
+				local specName = spec_coords and select(2, DetailsFramework.GetSpecializationInfoByID(spec))
+				if specName then
+					GameCooltip:AddLine(Loc["STRING_ACTOR_SPEC"], specName)
+				elseif unit then
+					GameCooltip:AddLine(Loc["STRING_QUERY_INSPECT"], nil, 1, "orange")
+				else
+					GameCooltip:AddLine(Loc["STRING_INSPECT_UNAVAILABLE"], nil, 1, "gray")
+				end
+				_detalhes:AddTooltipBackgroundStatusbar()
+				height = height + 22
 			end
 
 			GameCooltip:SetOption("StatusBarTexture",[[Interface\AddOns\Details\images\bar_skyline]])
 			GameCooltip:SetOption("MinButtonHeight", 15)
 			GameCooltip:SetOption("IgnoreButtonAutoHeight", false)
-
-			local height = 66
-			if(not got_info) then
-				GameCooltip:AddLine(Loc["STRING_QUERY_INSPECT"], nil, 1, "orange")
-				GameCooltip:AddIcon([[Interface\TUTORIALFRAME\UI-TUTORIAL-FRAME]], 1, 1, 12, icon_size, 8/512, 70/512, 224/512, 306/512)
-				height = 54
-			end
 
 			local combat = instance:GetShowingCombat()
 			local diff = combat:GetDifficulty()
@@ -2075,7 +2084,7 @@ local icon_frame_on_enter = function(self)
 				local db = _detalhes.OpenStorage()
 				if(db) then
 					local bestRank, encounterTable = _detalhes.storage:GetBestFromPlayer(diff, combat:GetBossInfo().id, attribute == 1 and "damage" or "healing", name, true)
-					if(bestRank) then
+					if(bestRank and encounterTable and encounterTable.elapsed and encounterTable.elapsed > 0) then
 						--GameCooltip:AddLine("")
 
 						--> discover which are the player position in the guild rank
@@ -2085,12 +2094,12 @@ local icon_frame_on_enter = function(self)
 						GameCooltip:AddLine("Best Score:", _detalhes:ToK2((bestRank[1] or 0) / encounterTable.elapsed) .. "[|cFFFFFF00Rank: " ..(rankPosition or "#") .. "|r]", 1, "white")
 						_detalhes:AddTooltipBackgroundStatusbar()
 
-						GameCooltip:AddLine("|TInterface\\TUTORIALFRAME\\UI-TUTORIAL-FRAME:14:12:0:1:512:512:8:70:224:306|t Open Rank", "|TInterface\\TUTORIALFRAME\\UI-TUTORIAL-FRAME:14:12:0:1:512:512:8:70:328:409|t Refresh Talents", 1, "white", "white")
+						GameCooltip:AddLine("|TInterface\\TUTORIALFRAME\\UI-TUTORIAL-FRAME:14:12:0:1:512:512:8:70:224:306|t " .. Loc["STRING_INSPECT_RANK"], unit and Loc["STRING_QUERY_INSPECT"] or "", 1, "white", "white")
 						_detalhes:AddTooltipBackgroundStatusbar()
 
 						--GameCooltip:AddLine("On: " ..(encounterTable.date:gsub(".*%s", "")), , 1, "orange")
 						--_detalhes:AddTooltipHeaderStatusbar()
-						if(not got_info) then
+						if(not ilvl) then
 							height = height + 25
 						else
 							height = height + 31
@@ -2099,16 +2108,17 @@ local icon_frame_on_enter = function(self)
 				end
 			end
 
-			if(attribute == 1) then
-				local realDps = actor.total / instance:GetShowingCombat():GetCombatTime()
-				local dpsValue = _detalhes:comma_value_raw(realDps)
-				if(dpsValue) then
-					local total = strsplit(".", dpsValue)
-					GameCooltip:AddLine("Dps:", total)
-					_detalhes:AddTooltipBackgroundStatusbar()
-					GameCooltip:AddIcon("", 1, 1, 1, 20)
-					height = height + 21
+			if actor.total and (attribute == 1 or attribute == 2) and (subattribute == 1 or subattribute == 2) then
+				local rate = self.row.dps
+				if attribute == 2 then rate = self.row.hps end
+				if not rate then
+					local duration = _detalhes.janela_info.GetActorTime(actor, instance)
+					rate = duration > 0 and actor.total / duration or 0
 				end
+				GameCooltip:AddLine(attribute == 1 and "DPS:" or "HPS:", _detalhes:comma_value_raw(_math_floor(rate)))
+				_detalhes:AddTooltipBackgroundStatusbar()
+				GameCooltip:AddIcon("", 1, 1, 1, 20)
+				height = height + 21
 			end
 
 			GameCooltip:SetOption("FixedHeight", height)
@@ -2116,12 +2126,24 @@ local icon_frame_on_enter = function(self)
 			GameCooltip:ShowCooltip()
 
 			self.unitname = name
+			self.unitguid = serial
 			self.showing = "actor"
+			active_actor_icon = self
 		end
 	end
 
 end
+
+function _detalhes:RefreshActorTooltip(guid)
+	local icon = active_actor_icon
+	local actor = icon and icon.row.minha_tabela
+	if actor and actor.serial == guid and icon.unitguid == guid and icon:IsVisible() and icon:IsMouseOver() then
+		icon_frame_on_enter(icon)
+	end
+end
+
 local icon_frame_on_leave = function(self)
+	if active_actor_icon == self then active_actor_icon = nil end
 	GameCooltip:Hide()
 
 	if(GameTooltip:IsShown()) then
@@ -2136,7 +2158,8 @@ end
 
 local icon_frame_events = _detalhes:CreateEventListener()
 function icon_frame_events:EnterCombat()
-	for anim, _ in _pairs(_detalhes.icon_animations.load.in_use) do
+	for anim, timer in _pairs(_detalhes.icon_animations.load.in_use) do
+		self:CancelTimer(timer)
 		anim.anim:Stop()
 		anim:Hide()
 		_detalhes.icon_animations.load.available[#_detalhes.icon_animations.load.available+1] = anim
@@ -2162,8 +2185,9 @@ function icon_frame_events:CancelAnim(anim)
 				f.question_icon:SetTexture([[Interface\GossipFrame\ActiveQuestIcon]])
 				f.question_icon:SetSize(16, 16)
 			end
-			f.question_icon:Show()
+			f.question_icon:ClearAllPoints()
 			f.question_icon:SetPoint("center", f.parent, "center")
+			f.question_icon:Show()
 
 			if(not _detalhes.HideBarQuestionIcon) then
 				function _detalhes:HideBarQuestionIcon(frame)
@@ -2184,25 +2208,13 @@ function icon_frame_events:CancelAnim(anim)
 end
 
 local icon_frame_inspect_callback = function(guid, unitid, icon_frame)
-	if(icon_frame.icon_animation) then
-		icon_frame.icon_animation.anim:Stop()
-		icon_frame.icon_animation:Hide()
+	for anim, timer in _pairs(_detalhes.icon_animations.load.in_use) do
+		if anim.guid == guid then
+			icon_frame_events:CancelTimer(timer)
+			icon_frame_events:CancelAnim({anim})
+		end
 	end
-
-	local is_in_use = _detalhes.icon_animations.load.in_use[icon_frame.icon_animation]
-	if(is_in_use) then
-		_detalhes.icon_animations.load.available[#_detalhes.icon_animations.load.available+1] = icon_frame.icon_animation
-		_detalhes.icon_animations.load.in_use[icon_frame.icon_animation] = nil
-	end
-
-	if(icon_frame:IsMouseOver()) then
-		icon_frame_on_enter(icon_frame)
-	end
-
-	if(icon_frame.icon_animation) then
-		icon_frame.icon_animation.icon_frame = nil
-		icon_frame.icon_animation = nil
-	end
+	_detalhes:RefreshActorTooltip(guid)
 end
 
 local icon_frame_create_animation = function()
@@ -2256,57 +2268,19 @@ local icon_frame_on_click_up = function(self, button)
 		return
 	end
 
-	if(_detalhes.in_combat) then
+	if button ~= "RightButton" or self.showing ~= "actor" or not C_GUID.IsPlayer(self.unitguid) then
+		return
+	end
+	if not self.row.minha_tabela or self.row.minha_tabela.serial ~= self.unitguid then
+		return
+	end
+	if _detalhes.in_combat or InCombatLockdown() or UnitAffectingCombat("player") then
 		_detalhes:Msg(Loc["STRING_QUERY_INSPECT_FAIL1"])
 		return
 	end
 
-	if(self.showing == "actor") then
-
-		if(_detalhes.ilevel.core:HasQueuedInspec(self.unitname)) then
-
-			--> icon animation
-			local anim = tremove(_detalhes.icon_animations.load.available)
-			if(not anim) then
-				icon_frame_create_animation()
-				anim = tremove(_detalhes.icon_animations.load.available)
-			end
-
-			local f = anim
-			if(not f.question_icon) then
-				f.question_icon = self:GetParent():GetParent().border:CreateTexture(nil, "overlay")
-				f.question_icon:SetTexture([[Interface\GossipFrame\ActiveQuestIcon]])
-				f.question_icon:SetSize(16, 16)
-			end
-
-			f.question_icon:ClearAllPoints()
-			f.question_icon:SetPoint("center", self, "center")
-			f.question_icon:Show()
-
-			if(not _detalhes.HideBarQuestionIcon) then
-				function _detalhes:HideBarQuestionIcon(frame)
-					frame.question_icon:Hide()
-				end
-			end
-			_detalhes:ScheduleTimer("HideBarQuestionIcon", 1, f)
-
-			self.icon_animation = anim
-			anim.icon_frame = self
-
-			local pid
-			pid = icon_frame_events:ScheduleTimer("CancelAnim", 1, {anim})
-			_detalhes.icon_animations.load.in_use[anim] = pid
-			anim.parent = self
-
-			return
-		end
-
-		local does_query = _detalhes.ilevel.core:QueryInspect(self.unitname, icon_frame_inspect_callback, self)
-
-		if(self.icon_animation) then
-			return
-		end
-
+	local _, pending = _detalhes.ilevel.core:QueryInspect(self.unitname, icon_frame_inspect_callback, self, self.unitguid)
+	if pending and not self.icon_animation then
 		--> icon animation
 		local anim = tremove(_detalhes.icon_animations.load.available)
 		if(not anim) then
@@ -2325,13 +2299,9 @@ local icon_frame_on_click_up = function(self, button)
 
 		self.icon_animation = anim
 		anim.icon_frame = self
+		anim.guid = self.unitguid
 
-		local pid
-		if(does_query) then
-			pid = icon_frame_events:ScheduleTimer("CancelAnim", 4, {anim, true})
-		else
-			pid = icon_frame_events:ScheduleTimer("CancelAnim", 0.2, {anim})
-		end
+		local pid = icon_frame_events:ScheduleTimer("CancelAnim", 4, {anim, true})
 		_detalhes.icon_animations.load.in_use[anim] = pid
 		anim.parent = self
 

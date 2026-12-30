@@ -61,9 +61,17 @@ local _GetSpellInfo = _detalhes.GetSpellDisplayInfo
 
 info.GetSpellInfo = _GetSpellInfo
 
-function info.GetActorTime (actor, instance)
-	if (_detalhes.time_type == 2 and actor.grupo) then
-		return instance.showing:GetCombatTime()
+function info.GetActorTime (actor, instance, combatTime)
+	local overall = instance and instance.segmento == -1
+	local capture = _detalhes.capture_real
+	local paused = (actor.tipo == 1 and not capture.damage) or (actor.tipo == 2 and not capture.heal and not capture.aura)
+	if overall or paused or not actor.Tempo or (_detalhes.time_type == 2 and actor.grupo) then
+		local elapsed = combatTime or (instance and instance.showing and instance.showing:GetCombatTime()) or 0
+		if overall and elapsed == 0 and actor.tipo and actor.nome then
+			local current = _detalhes.tabela_vigente (actor.tipo, actor.nome)
+			if current and current.Tempo then return current:Tempo() end
+		end
+		return elapsed
 	end
 	return actor:Tempo()
 end
@@ -487,7 +495,8 @@ function gump:TrocaBackgroundInfo()
 	elseif (info.atributo == 3) then --> REGEN
 		info.bg1_sec_texture:SetTexture (nil)
 		info.tipo = 2
-		info.targets:SetText ("Цели :") -- todo
+		info.target_text = Loc ["STRING_CUSTOM_SOURCE"]
+		info.targets:SetText (info.target_text)
 
 	elseif (info.atributo == 4) then --> MISC
 		info.bg1_sec_texture:SetTexture (nil)
@@ -3681,27 +3690,28 @@ local target_on_enter = function (self)
 	
 	if (barra.show and type (barra.show) == "number") then
 		local actor = barra.other_actor or info.jogador
-		local container = actor.spells
-		if (info.atributo == 4) then
-			container = info.sub_atributo == 3 and actor.interrupt_spells or actor.dispell_spells
+		local attribute, sub_attribute = info.atributo, info.sub_atributo
+		local container, sources
+		if attribute == 3 then
+			sources = actor:GetPowerSources (info.instancia, barra.show)
+		elseif attribute == 4 then
+			local key = _detalhes.sub_atributos[4].internal[sub_attribute]
+			container = key and actor[key .. "_spells"]
+		else
+			container = actor.spells
 		end
 		local spell = container and container._ActorTable [barra.show]
-		if (spell) then
+		if (sources or spell) then
 		
-			local ActorTargetsSortTable = {}
+			local ActorTargetsSortTable = sources or {}
 			local ActorTargetsContainer
 			
-			local attribute, sub_attribute = info.instancia:GetDisplay()
-			if (attribute == 1 or attribute == 3 or attribute == 4) then
+			if attribute == 2 and sub_attribute == 3 then
+				ActorTargetsContainer = spell.targets_overheal
+			elseif attribute == 2 and sub_attribute == 6 then
+				ActorTargetsContainer = spell.targets_absorbs
+			elseif spell then
 				ActorTargetsContainer = spell.targets
-			else
-				if (sub_attribute == 3) then --overheal
-					ActorTargetsContainer = spell.targets_overheal
-				elseif (sub_attribute == 6) then --absorbs
-					ActorTargetsContainer = spell.targets_absorbs
-				else
-					ActorTargetsContainer = spell.targets
-				end
 			end
 			
 			--add and sort
@@ -3711,10 +3721,10 @@ local target_on_enter = function (self)
 						ActorTargetsSortTable [#ActorTargetsSortTable+1] = {target_name, amount}
 					end
 				end
+				_table_sort (ActorTargetsSortTable, _detalhes.Sort2)
 			end
-			_table_sort (ActorTargetsSortTable, _detalhes.Sort2)
 			
-			local spellname = _GetSpellInfo (barra.show)
+			local spellname = _GetSpellInfo (barra.show) or tostring (barra.show)
 			
 			GameTooltip:SetOwner (self, "ANCHOR_TOPRIGHT")
 			GameTooltip:AddLine (barra.index .. ". " .. spellname)
@@ -3729,7 +3739,7 @@ local target_on_enter = function (self)
 			local SelectedToKFunction = _detalhes.ToKFunctions [_detalhes.ps_abbreviation]
 			
 			for index, target in _ipairs (ActorTargetsSortTable) do
-				local class = _detalhes:GetClass (target [1])
+				local class = target [3] or _detalhes:GetClass (target [1])
 				local coords = class and _detalhes.class_coords [class]
 				local label = index .. ". "
 				if (coords) then

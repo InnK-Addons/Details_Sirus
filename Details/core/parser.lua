@@ -760,6 +760,9 @@ function parser.missed(destRaidFlags, token, time, who_serial, who_name, who_fla
 
 	------------------------------------------------------------------------------------------------
 	--> early checks and fixes
+	if token == "SPELL_PERIODIC_MISSED" and spellPeriodicOverride[spellid] then
+		spellid = spellPeriodicOverride[spellid]
+	end
 	if overridespell[spellid] then
 		spellid = overridespell[spellid]
 	end
@@ -1210,8 +1213,8 @@ end
 
 local function get_misc_actor(serial, name, flags)
 	local actor = misc_cache[name]
-	if actor then
-		return actor, nil, name
+	if actor and actor.serial == serial then
+		return actor, actor.owner, actor.nome
 	end
 	local owner
 	actor, owner, name = _current_misc_container:PegarCombatente(serial, name, flags, true)
@@ -1438,16 +1441,17 @@ function parser:add_bad_debuff_uptime(token, time, who_serial, who_name, who_fla
 			end
 			este_alvo.actived_at = _tempo
 			este_alvo.actived = true
+			este_alvo.activedamt = math.max(1, este_alvo.activedamt)
 
 			add_death_log_event(alvo_name, 4, spellid, stack_amount or 1, time, who_name, false, false, false, false)
 
 		elseif(in_out == "DEBUFF_UPTIME_OUT") then
 			if(este_alvo.actived_at and este_alvo.actived) then
-				este_alvo.uptime = este_alvo.uptime + _detalhes._tempo - este_alvo.actived_at
+				este_alvo.uptime = este_alvo.uptime + _tempo - este_alvo.actived_at
 				este_jogador.debuff_uptime = este_jogador.debuff_uptime + _tempo - este_alvo.actived_at --> token = actor misc object
 			end
 
-			este_alvo.activedamt = este_alvo.activedamt - 1
+			este_alvo.activedamt = math.max(0, este_alvo.activedamt - 1)
 
 			if(este_alvo.activedamt == 0) then
 				este_alvo.actived = false
@@ -1468,11 +1472,7 @@ function parser:add_debuff_uptime(token, time, who_serial, who_name, who_flags, 
 ------------------------------------------------------------------------------------------------
 --> get actors
 -- if not who_name then who_name = UNKNOWN end
-	local este_jogador = misc_cache[who_name]
-	if(not este_jogador) then --> pode ser um desconhecido ou um pet
-		este_jogador = _current_misc_container:PegarCombatente(who_serial, who_name, who_flags, true)
-		misc_cache[who_name] = este_jogador
-	end
+	local este_jogador = get_misc_actor(who_serial, who_name, who_flags)
 
 ------------------------------------------------------------------------------------------------
 --> build containers on the fly
@@ -1508,12 +1508,7 @@ function parser:add_buff_uptime(token, time, who_serial, who_name, who_flags, al
 	------------------------------------------------------------------------------------------------
 	--> get actors
 
-		local este_jogador = misc_cache[who_name]
-		if (not este_jogador) then --> pode ser um desconhecido ou um pet
-			este_jogador = _current_misc_container:PegarCombatente(who_serial, who_name, who_flags, true)
-			misc_cache[who_name] = este_jogador
-			-- print(2299)
-		end
+		local este_jogador = get_misc_actor(who_serial, who_name, who_flags)
 
 	------------------------------------------------------------------------------------------------
 	--> build containers on the fly
@@ -1694,15 +1689,13 @@ end
 
 --serach key: ~interrupts
 function parser:interrupt(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, spelltype, extraSpellID, extraSpellName, extraSchool)
-	if not _in_combat then return end
+	if not _in_combat or not spellid or not alvo_name then return end
 
 ------------------------------------------------------------------------------------------------
 --> early checks and fixes
 
 	if(not who_name) then
-		who_name = "[*] "..spellname
-	elseif(not alvo_name) then
-		return
+		who_name = "[*] "..(spellname or spellid)
 	end
 
 	_current_misc_container.need_refresh = true
@@ -1733,7 +1726,7 @@ function parser:interrupt(token, time, who_serial, who_name, who_flags, alvo_ser
 	--> combat totals
 	_current_total[4].interrupt = _current_total[4].interrupt + 1
 
-	if(este_jogador.grupo) then
+	if (meu_dono or este_jogador).grupo then
 		_current_gtotal[4].interrupt = _current_gtotal[4].interrupt + 1
 	end
 
@@ -1741,7 +1734,9 @@ function parser:interrupt(token, time, who_serial, who_name, who_flags, alvo_ser
 	este_jogador.last_event = _tempo
 
 	--> spells interrupted
-	este_jogador.interrompeu_oque[extraSpellID] =(este_jogador.interrompeu_oque[extraSpellID] or 0) + 1
+	if extraSpellID then
+		este_jogador.interrompeu_oque[extraSpellID] = (este_jogador.interrompeu_oque[extraSpellID] or 0) + 1
+	end
 
 	--> actor targets
 	este_jogador.interrupt_targets[alvo_name] =(este_jogador.interrupt_targets[alvo_name] or 0) + 1
@@ -1773,7 +1768,9 @@ function parser:interrupt(token, time, who_serial, who_name, who_flags, alvo_ser
 		meu_dono.last_event = _tempo
 
 		-- spells interrupted
-		meu_dono.interrompeu_oque[extraSpellID] =(meu_dono.interrompeu_oque[extraSpellID] or 0) + 1
+		if extraSpellID then
+			meu_dono.interrompeu_oque[extraSpellID] = (meu_dono.interrompeu_oque[extraSpellID] or 0) + 1
+		end
 
 		--> pet interrupt
 		if(_hook_interrupt) then
@@ -1917,14 +1914,14 @@ end
 
 --serach key: ~dispell
 function parser:dispell(token, time, who_serial, who_name, who_flags, alvo_serial, alvo_name, alvo_flags, spellid, spellname, spelltype, extraSpellID, extraSpellName, extraSchool, auraType)
-	if not _in_combat then return end
+	if not _in_combat or not spellid then return end
 
 ------------------------------------------------------------------------------------------------
 --> early checks and fixes
 
 	--> esta dando erro onde o nome � NIL, fazendo um fix para isso
 	if(not who_name) then
-		who_name = "[*] "..extraSpellName
+		who_name = "[*] "..(extraSpellName or spellname or spellid)
 	end
 	if(not alvo_name) then
 		alvo_name = "[*] "..spellid
@@ -1956,7 +1953,7 @@ function parser:dispell(token, time, who_serial, who_name, who_flags, alvo_seria
 	--> total dispells in combat
 	_current_total[4].dispell = _current_total[4].dispell + 1
 
-	if(este_jogador.grupo) then
+	if (meu_dono or este_jogador).grupo then
 		_current_gtotal[4].dispell = _current_gtotal[4].dispell + 1
 	end
 
