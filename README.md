@@ -4,17 +4,17 @@
 
 Показывает урон, лечение, поглощения и полученные ресурсы за каждый бой. В окне игрока можно сравнить способности и цели, в том числе урон питомцев.
 
-[История изменений](CHANGELOG.md) · [Сборки для Reborn](https://github.com/InnK-Addons/Details_Sirus/releases?q=reborn) · [Версия для 3.3.5а](https://github.com/InnK-Addons/Details_Sirus/tree/master)
+[История изменений](CHANGELOG.md) · [Скачать Details! для Reborn](https://github.com/InnK-Addons/Details_Sirus/releases/download/reborn-latest/Details-reborn-latest.zip) · [Версия для 3.3.5а](https://github.com/InnK-Addons/Details_Sirus/tree/master)
 
 ## Установка
 
-1. Установите [!InnK-Libs для Reborn](https://github.com/InnK-Addons/InnK-Libs/releases?q=reborn). Все восемь модулей требуют эту библиотеку. Работа проверена с [версией 0.2.0](https://github.com/InnK-Addons/InnK-Libs/releases/tag/reborn-v0.2.0).
-2. Распакуйте архив Details со словом `reborn` в названии в `Interface\AddOns`. Папки `!InnK-Libs`, `Details` и `Details_*` должны лежать рядом.
+1. Скачайте [Details!](https://github.com/InnK-Addons/Details_Sirus/releases/download/reborn-latest/Details-reborn-latest.zip) и [!InnK-Libs](https://github.com/InnK-Addons/InnK-Libs/releases/download/reborn-latest/InnK-Libs-reborn-latest.zip) для Reborn. Все восемь модулей требуют эту библиотеку.
+2. Распакуйте оба архива в `Interface\AddOns`. Папки `!InnK-Libs`, `Details` и `Details_*` должны лежать рядом.
 3. Перезапустите Reborn и откройте настройки командой `/details options`.
 
 Ace3, LibSharedMedia, LibDeflate, LibGroupTalents, LibGraph и другие общие библиотеки загружаются из !InnK-Libs. В комплекте Details остаются собственные компоненты интерфейса DetailsFramework, NickTag и каталог 3D-моделей.
 
-Сборка рассчитана на клиент 5.4.8. В разделе ресурсов у монаха отдельно отображаются ци и энергия. Информация о специализации появляется после распределения талантов. Для создания индикаторов нужна [WeakAuras для Reborn](https://github.com/InnK-Addons/WeakAuras-Sirus.su/releases?q=reborn).
+Сборка рассчитана на клиент 5.4.8. В разделе ресурсов у монаха отдельно отображаются ци и энергия. Информация о специализации появляется после распределения талантов. Для создания индикаторов нужна [WeakAuras для Reborn](https://github.com/InnK-Addons/WeakAuras-Sirus.su/releases/download/reborn-latest/WeakAuras-reborn-latest.zip).
 
 ## Сравнение игроков
 
