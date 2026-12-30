@@ -3,7 +3,7 @@
 ## Notes: Damage, healing, absorbs and resource tracking for Sirus Reborn.
 ## Notes-ruRU: Урон, лечение, поглощения и ресурсы за каждый бой в Sirus Reborn.
 ## Author: Accidev
-## Version: 1.069
+## Version: 1.070
 ## X-InnK: Reborn
 ## X-InnK-Name: Details!
 ## SavedVariables: _detalhes_global

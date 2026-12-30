@@ -1,5 +1,5 @@
 ## Interface: 50400
-## Version: 1.069
+## Version: 1.070
 ## Title: |cFF9B59B6D|cFFAA77CCe|cFFBB99DDt|cFFAA77CCa|cFF9B59B6i|cFFAA77CCl|cFFBB99DDs|cFFAA77CC!|cFFDDBBEE Encounter Breakdown|r
 ## Notes: Show detailed information about a boss encounter. Also provide damage per phase, graphic charts, easy weakauras creation.
 ## Notes-ruRU: Показывает подробную информацию о битве с боссом. Урон от способностей босса, смерти, рассеивания. Предоставляет графические диаграммы.

@@ -1,5 +1,5 @@
 ## Interface: 50400
-## Version: 1.069
+## Version: 1.070
 ## Title: |cFF9B59B6D|cFFAA77CCe|cFFBB99DDt|cFFAA77CCa|cFF9B59B6i|cFFAA77CCl|cFFBB99DDs|cFFAA77CC!|cFFDDBBEE Tiny Threat|r
 ## Notes: Threat meter plugin, show threat for group members in the window. Select it from the Plugin menu in the Orange Cogwheel.
 ## Notes-ruRU: Плагин показывает угрозу для членов группы/рейда в окне. Выберите его в меню «Плагин».

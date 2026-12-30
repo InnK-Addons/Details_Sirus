@@ -1,5 +1,5 @@
 ## Interface: 50400
-## Version: 1.069
+## Version: 1.070
 ## Title: |cFF9B59B6D|cFFAA77CCe|cFFBB99DDt|cFFAA77CCa|cFF9B59B6i|cFFAA77CCl|cFFBB99DDs|cFFAA77CC!|cFFDDBBEE Advanced Death Logs|r
 ## Notes: Show player endurance info (who is dying with more frequency), show deaths time line with enemy abilities to know what is causing wipes, show standard player deaths log as well.
 ## Notes-ruRU: Расширенный журнал смертей, временая шкала смертей в рейде со способностями врага.
